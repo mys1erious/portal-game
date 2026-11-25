@@ -9,6 +9,8 @@ import {
   engaged,
   pairMatrix,
   placePortal,
+  extent,
+  rimBoxes,
   teleport,
   type Frame,
 } from "./portal";
@@ -46,7 +48,14 @@ const player = new Player(world, LEVEL.spawn);
 const portalGeo = new THREE.PlaneGeometry(PORTAL_W, PORTAL_H);
 const size = renderer.getDrawingBufferSize(new THREE.Vector2());
 
-type Portal = { frame: Frame | null; host: number; mesh: THREE.Mesh; rt: THREE.WebGLRenderTarget };
+type Portal = {
+  frame: Frame | null;
+  host: number;
+  rim: RAPIER.Collider[];
+  mesh: THREE.Mesh;
+  rt: THREE.WebGLRenderTarget;
+};
+const rimHandles = new Set<number>();
 const portals: Portal[] = [0x2f8cff, 0xff8a1f].map((color) => {
   const rt = new THREE.WebGLRenderTarget(size.x, size.y);
   const mesh = new THREE.Mesh(
@@ -68,7 +77,8 @@ const portals: Portal[] = [0x2f8cff, 0xff8a1f].map((color) => {
         void main() {
           float r = length(vUv * 2.0 - 1.0);
           if (r > 1.0) discard;
-          vec3 through = open > 0.5 ? texture2D(map, gl_FragCoord.xy / res).rgb : color * 0.25;
+          // unpaired: solid colour oval (and a solid wall, see passThrough)
+          vec3 through = open > 0.5 ? texture2D(map, gl_FragCoord.xy / res).rgb : color * 0.8;
           gl_FragColor = vec4(mix(through, color, smoothstep(0.84, 0.97, r)), 1.0);
           #include <colorspace_fragment>
         }`,
@@ -76,12 +86,21 @@ const portals: Portal[] = [0x2f8cff, 0xff8a1f].map((color) => {
   );
   mesh.visible = false;
   scene.add(mesh);
-  return { frame: null, host: -1, mesh, rt };
+  return { frame: null, host: -1, rim: [], mesh, rt };
 });
 
 function firePortal(i: number): boolean {
   const ray = new RAPIER.Ray(player.eye, player.forward);
-  const hit = world.castRayAndGetNormal(ray, 100, true, undefined, undefined, player.collider);
+  const hit = world.castRayAndGetNormal(
+    ray,
+    100,
+    true,
+    undefined,
+    undefined,
+    player.collider,
+    undefined,
+    (c) => !rimHandles.has(c.handle),
+  );
   const host = hit && hosts.get(hit.collider.handle);
   if (!hit || !host?.portal) return false;
   const point = new THREE.Vector3().copy(ray.pointAt(hit.timeOfImpact));
@@ -98,6 +117,21 @@ function firePortal(i: number): boolean {
   const p = portals[i]!;
   p.frame = frame;
   p.host = hit.collider.handle;
+  for (const c of p.rim) {
+    rimHandles.delete(c.handle);
+    world.removeCollider(c, false);
+  }
+  const q = new THREE.Quaternion().setFromRotationMatrix(frame.matrix);
+  p.rim = rimBoxes(2 * extent(host.half, frame.normal)).map((b) => {
+    const at = b.center.applyMatrix4(frame.matrix);
+    const c = world.createCollider(
+      RAPIER.ColliderDesc.cuboid(b.half.x, b.half.y, b.half.z)
+        .setTranslation(at.x, at.y, at.z)
+        .setRotation(q),
+    );
+    rimHandles.add(c.handle);
+    return c;
+  });
   p.mesh.matrixAutoUpdate = false;
   p.mesh.matrix.copy(frame.matrix).multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.005));
   p.mesh.visible = true;

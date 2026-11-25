@@ -17,11 +17,11 @@ Get the cube onto the red button to open the door, then walk out.
 
 ## Develop
 
-| Command | What |
-|---|---|
-| `npm run check` | format check, type-aware lint (oxlint), unit tests, build |
-| `npm test` | unit tests (Vitest), portal math in `src/portal.test.ts` |
-| `npm run e2e` | Playwright bot plays level 1 start to finish (`npx playwright install chromium` once) |
+| Command         | What                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------- |
+| `npm run check` | format check, type-aware lint (oxlint), unit tests, build                             |
+| `npm test`      | unit tests (Vitest), portal math in `src/portal.test.ts`                              |
+| `npm run e2e`   | Playwright bot plays level 1 start to finish (`npx playwright install chromium` once) |
 
 `src/portal.ts` portal math (placement, crossing, pair transform) · `src/main.ts` rendering, loop, puzzle ·
 `src/player.ts` character controller · `src/level.ts` level 1 data.
