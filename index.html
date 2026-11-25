@@ -64,6 +64,13 @@
         opacity: 0;
         pointer-events: none;
       }
+      #fade {
+        position: fixed;
+        inset: 0;
+        background: #000;
+        opacity: 0;
+        pointer-events: none;
+      }
       #flash.on {
         animation: flash 0.8s ease-out;
       }
@@ -106,6 +113,7 @@
       <ellipse class="lo" cx="15" cy="13" rx="2.5" ry="4" fill="#ff8a1f" />
     </svg>
     <div id="flash"></div>
+    <div id="fade"></div>
     <div id="hud"><div id="msg"></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

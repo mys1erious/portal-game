@@ -141,3 +141,52 @@ export function makeGun(): { group: THREE.Group; setColor(c: number): void } {
   g.add(mesh(new THREE.SphereGeometry(0.025, 12, 8), core, 0, 0, -0.32));
   return { group: g, setColor: (c) => core.color.set(c) };
 }
+
+/**
+ * Exit elevator: a lit disc with a glass tube, open on local +z. `close(k)` swings a glass
+ * door across the gap, k from 0 (open) to 1 (shut).
+ */
+export function makeElevator(r: number): { group: THREE.Group; close(k: number): void } {
+  const g = new THREE.Group();
+  const H = 2.6;
+  const GAP = (110 * Math.PI) / 180;
+  const glass = new THREE.MeshStandardMaterial({
+    color: 0xcfe8ff,
+    transparent: true,
+    opacity: 0.22,
+    roughness: 0.05,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  g.add(mesh(new THREE.CylinderGeometry(r + 0.1, r + 0.15, 0.1, 48), dark, 0, 0.05, 0));
+  g.add(mesh(new THREE.CylinderGeometry(r - 0.05, r - 0.05, 0.02, 48), white, 0, 0.11, 0));
+  g.add(
+    mesh(new THREE.TorusGeometry(r - 0.12, 0.03, 8, 48), glow(0x8fd3ff), 0, 0.13, 0).rotateX(
+      Math.PI / 2,
+    ),
+  );
+  g.add(
+    mesh(
+      new THREE.CylinderGeometry(r, r, H, 48, 1, true, GAP / 2, Math.PI * 2 - GAP),
+      glass,
+      0,
+      H / 2 + 0.1,
+      0,
+    ),
+  );
+  g.add(mesh(new THREE.CylinderGeometry(r + 0.15, r + 0.15, 0.2, 48), dark, 0, H + 0.2, 0));
+  const door = new THREE.Group();
+  door.add(
+    mesh(
+      new THREE.CylinderGeometry(r - 0.03, r - 0.03, H, 24, 1, true, -GAP / 2, GAP),
+      glass,
+      0,
+      H / 2 + 0.1,
+      0,
+    ),
+  );
+  g.add(door);
+  const close = (k: number) => (door.rotation.y = (1 - k) * Math.PI);
+  close(0);
+  return { group: g, close };
+}

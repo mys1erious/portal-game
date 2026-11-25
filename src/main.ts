@@ -3,7 +3,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import RAPIER from "@dimforge/rapier3d-compat";
 import { LEVELS, buildLevel, inside, type Box } from "./level";
 import { EYE, Player, type Input } from "./player";
-import { makeButton, makeCube, makeDoor, makeEmitter, makeGun } from "./models";
+import { makeButton, makeCube, makeDoor, makeElevator, makeEmitter, makeGun } from "./models";
 import {
   PORTAL_H,
   PORTAL_W,
@@ -507,14 +507,24 @@ const catcherHandle = (() => {
     .handle;
 })();
 
-// a glowing pad on the floor of the exit volume (a see-through box tints your whole view)
-const exitMark = new THREE.Mesh(
-  new THREE.BoxGeometry(L.exit.s[0], 0.04, L.exit.s[2]),
-  new THREE.MeshBasicMaterial({ color: 0x3ddc84 }),
-);
-exitMark.position.set(L.exit.p[0], L.exit.p[1] - L.exit.s[1] / 2 + 0.02, L.exit.p[2]);
-scene.add(exitMark);
+// Like Portal's chamberlock: an elevator at the end; step in, it shuts, the next level loads.
+const ELEV_R = Math.min(L.exit.s[0], L.exit.s[2]) / 2 - 0.1;
+const exitAt = new THREE.Vector3(L.exit.p[0], L.exit.p[1] - L.exit.s[1] / 2, L.exit.p[2]);
+const elevator = makeElevator(ELEV_R);
+elevator.group.position.copy(exitAt);
+const toSpawn = L.spawn.clone().sub(exitAt); // the open side faces the way you came
+elevator.group.rotation.y =
+  Math.abs(toSpawn.x) > Math.abs(toSpawn.z)
+    ? (Math.sign(toSpawn.x) * Math.PI) / 2
+    : toSpawn.z > 0
+      ? 0
+      : Math.PI;
+scene.add(elevator.group);
 let complete = false;
+let elevT = -1; // seconds since you stepped in, -1 before
+const ELEV_CLOSE = 0.6;
+const ELEV_LEAVE = 2; // then the next level loads
+const still: Input = { forward: 0, right: 0, jump: false };
 
 // --- energy pellet: bounces, kills on touch, lives a few seconds unless it goes through a
 // portal, opens the door when it reaches the catcher --------------------------------------
@@ -600,6 +610,7 @@ function popPellet(wait: number): void {
 // --- death ----------------------------------------------------------------------------
 let deaths = 0;
 const flash = document.getElementById("flash")!;
+const fade = document.getElementById("fade")!;
 function die(): void {
   deaths++;
   holding = false;
@@ -626,7 +637,7 @@ function step(): void {
   const walls = passThrough(prev, player.vel);
   player.step(
     STEP,
-    input,
+    complete ? still : input,
     (c) =>
       !walls.has(c.handle) && !grillHandles.has(c.handle) && !(holding && c.handle === cube.handle),
   );
@@ -683,13 +694,25 @@ function step(): void {
 
   stepPellet(STEP);
 
-  if (!complete && inside(L.exit, player.position)) {
+  const pos = player.position;
+  if (
+    !complete &&
+    Math.hypot(pos.x - exitAt.x, pos.z - exitAt.z) < ELEV_R - 0.25 &&
+    inside(L.exit, pos)
+  ) {
     complete = true;
-    showMessage(
-      levelNo < LEVELS.length
-        ? `Level ${levelNo} complete<br><small>N next level · R play again</small>`
-        : `All ${LEVELS.length} levels complete<br><small>R play again · 1-${LEVELS.length} pick a level</small>`,
-    );
+    elevT = 0;
+  }
+  if (complete) {
+    elevT += STEP;
+    elevator.close(Math.min(1, elevT / ELEV_CLOSE));
+    if (elevT >= ELEV_LEAVE && elevT - STEP < ELEV_LEAVE) {
+      if (levelNo < LEVELS.length) goTo(levelNo + 1);
+      else
+        showMessage(
+          `All ${LEVELS.length} levels complete<br><small>R play again · 1-${LEVELS.length} pick a level</small>`,
+        );
+    }
   }
 }
 
@@ -757,6 +780,17 @@ function render(): void {
       .multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.005))
       .multiply(new THREE.Matrix4().makeScale(k, k, 1));
   }
+  // after the doors shut: a rumble, then fade to black
+  const leave = THREE.MathUtils.clamp(
+    (elevT - ELEV_CLOSE - 0.2) / (ELEV_LEAVE - ELEV_CLOSE - 0.2),
+    0,
+    1,
+  );
+  fade.style.opacity = String(leave);
+  if (leave > 0) {
+    camera.position.y += Math.sin(time.value * 60) * 0.01 - leave * 0.3;
+    camera.updateMatrixWorld();
+  }
   renderer.render(scene, camera);
 
   if (lastFired >= 0) gun.setColor(COLORS[lastFired]!);
@@ -780,7 +814,7 @@ function render(): void {
 const hud = document.getElementById("hud")!;
 const msg = document.getElementById("msg")!;
 const goTo = (n: number) => {
-  location.search = `?level=${n}`;
+  location.search = bot ? `?bot&level=${n}` : `?level=${n}`;
 };
 msg.innerHTML =
   `<b>${levelNo}. ${L.name}</b> · ${L.hint}<br>Click to play<br>` +
@@ -803,7 +837,6 @@ addEventListener("keydown", (e) => {
   keys.add(e.code);
   if (e.code === "KeyE" && !e.repeat) use();
   if (e.code === "KeyR") location.reload();
-  if (e.code === "KeyN" && complete && levelNo < LEVELS.length) goTo(levelNo + 1);
   const digit = /^Digit(\d)$/.exec(e.code);
   if (digit && Number(digit[1]) >= 1 && Number(digit[1]) <= LEVELS.length) goTo(Number(digit[1]));
   syncInput();

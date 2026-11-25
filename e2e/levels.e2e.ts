@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { play, shootOk, start, state, walk } from "./bot";
 
-declare const game: { placeEye(x: number, y: number, z: number): void };
+declare const game: { placeEye(x: number, y: number, z: number): void; sim(n: number): void };
 
 test("level 2: fling across the goo pit", async ({ page }) => {
   const errors = await start(page, 2);
@@ -74,7 +74,7 @@ test("level 3: the pellet kills on touch and expires without a portal", async ({
   expect(errors).toEqual([]);
 });
 
-test("N goes to the next level after finishing", async ({ page }) => {
+test("the exit elevator shuts and takes you to the next level", async ({ page }) => {
   await start(page, 2);
   await walk(page, -2, -6, (s) => s.pos[2]! < 2.5);
   await shootOk(page, 0, [-2, 0, -2.6]);
@@ -82,6 +82,9 @@ test("N goes to the next level after finishing", async ({ page }) => {
   await walk(page, -2, -6, (s) => s.pos[1]! < 7);
   await play(page, (s) => s.grounded && s.pos[0]! > 8);
   await walk(page, 11, 0, (s) => s.complete);
-  await page.keyboard.press("KeyN");
-  await page.waitForURL(/level=3/);
+  // the sim runs until the page navigates away under it
+  await Promise.all([
+    page.waitForURL(/level=3/),
+    page.evaluate(() => game.sim(600)).catch(() => {}),
+  ]);
 });
