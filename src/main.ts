@@ -1,7 +1,9 @@
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { LEVELS, boxMesh, buildLevel, inside, type Box } from "./level";
+import { LEVELS, buildLevel, inside, type Box } from "./level";
 import { EYE, Player, type Input } from "./player";
+import { makeButton, makeCube, makeDoor, makeEmitter, makeGun } from "./models";
 import {
   PORTAL_H,
   PORTAL_W,
@@ -32,8 +34,11 @@ document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x14161a);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9da3, 2.3));
-const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+// three's built-in studio room as a reflection source, so glossy tiles and metal have highlights
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
+scene.environmentIntensity = 0.6;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9da3, 1.5));
+const sun = new THREE.DirectionalLight(0xffffff, 1.1);
 sun.position.set(4, 10, 3);
 scene.add(sun);
 
@@ -296,6 +301,7 @@ function firePortal(i: number): boolean {
   if (cooldown > 0) return false;
   cooldown = FIRE_DELAY;
   lastFired = i;
+  kick = 1;
   const aim = aimNow();
   const look = new THREE.Euler(player.pitch, player.yaw, 0, "YXZ");
   const from = player.eye.add(new THREE.Vector3(0.2, -0.15, -0.3).applyEuler(look)); // the muzzle
@@ -369,7 +375,12 @@ let playerInGrill = false;
 if (L.gooY !== undefined) {
   const goo = new THREE.Mesh(
     new THREE.PlaneGeometry(200, 200),
-    new THREE.MeshStandardMaterial({ color: 0x4a5a1e, emissive: 0x1c2608, roughness: 0.3 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x3a4a10,
+      emissive: 0x1a2405,
+      roughness: 0.12,
+      metalness: 0.3,
+    }),
   );
   goo.rotation.x = -Math.PI / 2;
   goo.position.y = L.gooY;
@@ -377,8 +388,8 @@ if (L.gooY !== undefined) {
 }
 
 // --- cube ----------------------------------------------------------------------------------
-const cubeMat = new THREE.MeshStandardMaterial({ color: 0x9aa3ad });
-const cubeMesh = boxMesh({ p: [0, 0, 0], s: [0.5, 0.5, 0.5] }, cubeMat);
+const { group: cubeMesh, body: cubeMat } = makeCube();
+const CUBE_COLOR = cubeMat.color.getHex();
 const cubeBody = world.createRigidBody(
   RAPIER.RigidBodyDesc.dynamic()
     .setTranslation(...(L.cube ?? new THREE.Vector3(0, -100, 0)).toArray())
@@ -416,7 +427,7 @@ function stepCube(): void {
     if (Math.random() < 0.3) burst(at, new THREE.Vector3(0, 1, 0), 0xffaa55, 4, 0.4);
     if (dissolving <= 0) {
       dissolving = 0;
-      cubeMat.color.set(0x9aa3ad);
+      cubeMat.color.set(CUBE_COLOR);
       cubeBody.setGravityScale(1, true);
       cubeBody.setTranslation(L.cube, true);
       cubeBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -460,15 +471,18 @@ function use(): void {
 }
 
 // --- button, door, catcher, exit ---------------------------------------------------------
-const buttonMat = new THREE.MeshStandardMaterial({ color: 0xc0392b });
+const button = makeButton();
 if (L.button) {
-  const button = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.1, 32), buttonMat);
-  button.position.copy(L.button).setY(L.button.y + 0.05);
-  scene.add(button);
+  button.group.position.copy(L.button);
+  scene.add(button.group);
 }
 
-const doorMesh = L.door && boxMesh(L.door, new THREE.MeshStandardMaterial({ color: 0x7a5c3a }));
-if (doorMesh) scene.add(doorMesh);
+const door = L.door && makeDoor(L.door.s);
+const doorMesh = door && door.group;
+if (doorMesh) {
+  doorMesh.position.set(...L.door!.p);
+  scene.add(doorMesh);
+}
 const doorBody =
   L.door &&
   world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(...L.door.p));
@@ -480,10 +494,14 @@ if (L.door && doorBody)
 let doorRise = 0; // metres the door has risen
 let caught = false; // a pellet reached the catcher
 
-const catcherMat = new THREE.MeshStandardMaterial({ color: 0x333a44, emissive: 0x551100 });
+const catcher = makeEmitter(0xff7a1a);
 const catcherHandle = (() => {
   if (!L.catcher) return -1;
-  scene.add(boxMesh(L.catcher, catcherMat));
+  // shortcut: the catcher faces the room centre along x; place it by its box
+  const c = L.catcher;
+  catcher.group.position.set(c.p[0] + c.s[0] / 2 - 0.1, c.p[1], c.p[2]);
+  catcher.group.rotation.z = (Math.PI / 2) * Math.sign(c.p[0]);
+  scene.add(catcher.group);
   const h = L.catcher.s.map((s) => s / 2) as [number, number, number];
   return world.createCollider(RAPIER.ColliderDesc.cuboid(...h).setTranslation(...L.catcher.p))
     .handle;
@@ -514,11 +532,8 @@ scene.add(pelletMesh);
 let pellet: { pos: THREE.Vector3; dir: THREE.Vector3; life: number } | null = null;
 let relaunch = 0.5;
 if (L.launcher) {
-  const housing = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.4, 0.5, 0.4, 24),
-    new THREE.MeshStandardMaterial({ color: 0x2a2e35, emissive: 0x332200 }),
-  );
-  housing.position.copy(L.launcher.p);
+  const housing = makeEmitter(0xffd36b).group;
+  housing.position.copy(L.launcher.p).addScaledVector(L.launcher.dir, -0.05);
   housing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), L.launcher.dir);
   scene.add(housing);
 }
@@ -550,7 +565,7 @@ function stepPellet(h: number): void {
   if (hit) {
     if (hit.collider.handle === catcherHandle) {
       caught = true;
-      catcherMat.emissive.set(0x2ecc71);
+      catcher.ring.color.set(0x3dff8a);
       burst(pellet.pos, pellet.dir.clone().negate(), 0xfff2a8, 60, 0.6);
       pellet = null;
       return;
@@ -638,7 +653,7 @@ function step(): void {
   const pressed =
     (dissolving === 0 && onButton(vec(cubeBody.translation()), 0.6)) ||
     onButton(player.position, 1.2);
-  buttonMat.color.set(pressed ? 0x2ecc71 : 0xc0392b);
+  button.set(pressed);
   if (L.door && doorBody) {
     doorRise = THREE.MathUtils.clamp(doorRise + (pressed || caught ? 4 : -4) * STEP, 0, 3.1);
     doorBody.setNextKinematicTranslation({
@@ -680,6 +695,19 @@ function step(): void {
 
 // --- rendering -------------------------------------------------------------------
 const clip = new THREE.Plane();
+
+// The gun is drawn last over a cleared depth buffer (the usual FPS viewmodel pass), so it never
+// sinks into walls and never shows up in portal views.
+const gunScene = new THREE.Scene();
+gunScene.environment = scene.environment;
+gunScene.add(new THREE.HemisphereLight(0xffffff, 0x9a9da3, 1.5));
+gunScene.add(sun.clone());
+const gunCam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.01, 10);
+const gun = makeGun();
+gun.group.scale.setScalar(0.55);
+gunScene.add(gun.group);
+let kick = 0; // recoil, eases back to 0
+let bob = 0; // walk cycle phase
 const reticle = document.getElementById("reticle")!;
 
 function render(): void {
@@ -690,6 +718,7 @@ function render(): void {
   cubeMesh.quaternion.copy(cubeBody.rotation());
   cubeMesh.scale.setScalar(dissolving > 0 ? 0.4 + 0.6 * (dissolving / DISSOLVE_TIME) : 1);
   if (doorMesh) doorMesh.position.y = L.door!.p[1] + doorRise;
+  door?.set(doorRise > 0.05);
   pelletMesh.visible = !!pellet;
   if (pellet) pelletMesh.position.copy(pellet.pos);
 
@@ -729,6 +758,22 @@ function render(): void {
       .multiply(new THREE.Matrix4().makeScale(k, k, 1));
   }
   renderer.render(scene, camera);
+
+  if (lastFired >= 0) gun.setColor(COLORS[lastFired]!);
+  const speed = Math.hypot(player.vel.x, player.vel.z);
+  if (player.grounded) bob += speed * 0.016;
+  const sway = player.grounded ? Math.min(speed / 5, 1) * 0.012 : 0;
+  kick = Math.max(0, kick - 0.016 * 6 * kick - 0.002);
+  gun.group.position.set(
+    0.2 + Math.cos(bob) * sway,
+    -0.17 - Math.abs(Math.sin(bob)) * sway,
+    -0.42 + kick * 0.06,
+  );
+  gun.group.rotation.set(0.04 + kick * 0.25, 0.06, 0);
+  renderer.autoClear = false;
+  renderer.clearDepth();
+  renderer.render(gunScene, gunCam);
+  renderer.autoClear = true;
 }
 
 // --- input, HUD, loop --------------------------------------------------------------------
@@ -789,6 +834,8 @@ addEventListener("mousemove", (e) => {
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
+  gunCam.aspect = camera.aspect;
+  gunCam.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   renderer.getDrawingBufferSize(size);
   for (const p of portals) p.rt.setSize(size.x, size.y);

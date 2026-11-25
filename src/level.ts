@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { MARGIN, PORTAL_H, PORTAL_W } from "./portal";
+import { metalPlates, whiteTiles, worldUVs } from "./textures";
 
 /** Axis-aligned box: center, full size, and whether portals stick to it. */
 export type Box = { p: [number, number, number]; s: [number, number, number]; portal?: boolean };
@@ -185,12 +186,11 @@ export const LEVELS: Level[] = [ledge, fling, pellet];
 
 export type Host = { center: THREE.Vector3; half: THREE.Vector3; portal: boolean };
 
-const grey = new THREE.MeshStandardMaterial({ color: 0x565c64, roughness: 0.7 });
-const light = new THREE.MeshStandardMaterial({ color: 0xf4f5f7, roughness: 0.8 });
 const edges = new THREE.LineBasicMaterial({ color: 0x24272c });
 
-export function boxMesh(b: Box, material: THREE.Material): THREE.Mesh {
+export function boxMesh(b: Box, material: THREE.Material, tiled = false): THREE.Mesh {
   const geo = new THREE.BoxGeometry(...b.s);
+  if (tiled) worldUVs(geo, new THREE.Vector3(...b.p));
   const mesh = new THREE.Mesh(geo, material);
   mesh.position.set(...b.p);
   mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edges));
@@ -205,7 +205,7 @@ export function buildLevel(
 ): Map<number, Host> {
   const hosts = new Map<number, Host>();
   for (const b of level.boxes) {
-    scene.add(boxMesh(b, b.portal ? light : grey));
+    scene.add(boxMesh(b, b.portal ? whiteTiles : metalPlates, true));
     const half = new THREE.Vector3(...b.s).multiplyScalar(0.5);
     const c = world.createCollider(
       RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(...b.p),
