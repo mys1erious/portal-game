@@ -3,6 +3,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import RAPIER from "@dimforge/rapier3d-compat";
 import { LEVELS, buildLevel, inside, type Box } from "./level";
 import { EYE, Player, type Input } from "./player";
+import { BODY_LAYER, loadBody, type Body } from "./body";
 import { makeButton, makeCube, makeDoor, makeElevator, makeEmitter, makeGun } from "./models";
 import {
   PORTAL_H,
@@ -47,6 +48,7 @@ scene.add(sun);
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.01, 200);
 const portalCam = camera.clone();
 portalCam.matrixAutoUpdate = false;
+portalCam.layers.enable(BODY_LAYER); // you see your own body only through portals
 portalCam.matrixWorldAutoUpdate = false;
 
 const world = new RAPIER.World({ x: 0, y: -20, z: 0 }); // the player applies its own, same value
@@ -693,6 +695,7 @@ function step(): void {
   }
 
   stepPellet(STEP);
+  body?.update(STEP, player);
 
   const pos = player.position;
   if (
@@ -730,6 +733,11 @@ const gun = makeGun();
 gun.group.scale.setScalar(0.55);
 gunScene.add(gun.group);
 let kick = 0; // recoil, eases back to 0
+let body: Body | null = null;
+loadBody(scene, gun.group).then(
+  (b) => (body = b),
+  (e: unknown) => console.error("body failed to load", e),
+);
 let bob = 0; // walk cycle phase
 const reticle = document.getElementById("reticle")!;
 
@@ -917,6 +925,7 @@ Object.assign(window, {
       dissolving: dissolving > 0,
       doorOpen: doorRise > 2.5,
       complete,
+      body: !!body,
       deaths,
       caught,
       pellet: pellet?.pos.toArray() ?? null,

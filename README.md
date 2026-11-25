@@ -27,7 +27,9 @@ through portals, a lone portal is a wall, a shot onto the other portal lands bes
 and fizzle on surfaces that won't take a portal, emancipation grills clear your portals and destroy
 cubes, energy pellets bounce, renew in portals and pop after a while, goo kills.
 
-Art is all drawn in code, no image or model files: white tiles take portals, dark metal plates don't.
+Surfaces and props are drawn in code: white tiles take portals, dark metal plates don't. The
+player's body (seen through portals) is Quaternius' CC0 mannequin and animations, made by hand
+without AI ([quaternius.com](https://quaternius.com/faq.html)); files and licence in `public/models/`.
 
 ## Develop
 
@@ -39,6 +41,7 @@ Art is all drawn in code, no image or model files: white tiles take portals, dar
 
 `src/portal.ts` portal math (placement, crossing, pair transform) · `src/main.ts` rendering, loop, puzzle ·
 `src/player.ts` character controller · `src/level.ts` level data · `src/textures.ts` canvas-drawn
-surfaces · `src/models.ts` gun, cube, button, door, pellet launcher and catcher.
+surfaces · `src/models.ts` gun, cube, button, door, pellet launcher and catcher, exit elevator ·
+`src/body.ts` player body.
 
 `npx playwright test e2e/shots.e2e.ts` saves fixed views of every level to `test-results/shots/`.

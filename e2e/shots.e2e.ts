@@ -1,5 +1,5 @@
 import { test } from "@playwright/test";
-import { start } from "./bot";
+import { shootOk, start } from "./bot";
 
 // Not a check: fixed views of every level for looking at the art (test-results/shots/).
 declare const game: {
@@ -36,3 +36,24 @@ for (const [i, [level, eye, yaw, pitch]] of views.entries())
     );
     await page.screenshot({ path: `test-results/shots/${i + 1}.png` });
   });
+
+test("shot 10: your body through a portal", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await start(page, 1);
+  await page.waitForFunction(
+    () => (game as unknown as { state(): { body: boolean } }).state().body,
+  );
+  // blue ahead, orange behind you: looking into blue shows your own back
+  await page.evaluate(() => game.placeEye(-2, 1.6, 2));
+  await shootOk(page, 0, [-2, 1.3, -8]);
+  await shootOk(page, 1, [-2, 1.3, 8]);
+  await page.evaluate(() => {
+    game.placeEye(-2, 1.6, 4.3); // off the tile edge: SwiftShader draws a black band there
+    game.view(0, 0);
+    game.sim(2);
+  });
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
+  await page.screenshot({ path: `test-results/shots/10.png` });
+});
