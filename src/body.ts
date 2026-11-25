@@ -52,13 +52,23 @@ export async function loadBody(scene: THREE.Scene, gun: THREE.Object3D): Promise
   const idle = action("Pistol_Idle_Loop");
   const run = action("Jog_Fwd_Loop");
   const air = action("Jump_Loop");
+  const crouch = action("Crouch_Idle_Loop");
+  const sneak = action("Crouch_Fwd_Loop");
   let current = idle;
   current.play();
 
   return {
     update(dt, player) {
       const speed = Math.hypot(player.vel.x, player.vel.z);
-      const next = !player.grounded ? air : speed > 0.5 ? run : idle;
+      const next = !player.grounded
+        ? air
+        : player.crouching
+          ? speed > 0.3
+            ? sneak
+            : crouch
+          : speed > 0.5
+            ? run
+            : idle;
       if (next !== current) {
         next.reset().play();
         current.crossFadeTo(next, 0.2, false);
@@ -66,7 +76,7 @@ export async function loadBody(scene: THREE.Scene, gun: THREE.Object3D): Promise
       }
       run.timeScale = Math.max(0.5, speed / 4); // shortcut: jog clip speed guessed, not measured
       mixer.update(dt);
-      root.position.copy(player.position).setY(player.position.y - HEIGHT / 2);
+      root.position.copy(player.position).setY(player.position.y - player.feet);
       root.rotation.y = player.yaw + Math.PI; // glTF faces +z, yaw 0 looks down -z
     },
   };

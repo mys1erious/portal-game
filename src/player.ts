@@ -5,11 +5,14 @@ const SPEED = 5;
 const AIR_ACCEL = 12;
 const GRAVITY = 20;
 const JUMP = 7;
-const HALF_HEIGHT = 0.5;
-const RADIUS = 0.3;
-export const EYE = 0.6; // above the capsule center
+const HALF_HEIGHT = 0.5; // standing: 1.6 m tall
+const CROUCH_HALF = 0.1; // crouched: 0.8 m, under pellets and through low gaps
+const CROUCH_SPEED = 1 / 3; // Source's duck speed multiplier (Portal runs on Source)
+export const RADIUS = 0.3;
+export const EYE = 0.6; // above the capsule center, standing
+const CROUCH_EYE = 0.2;
 
-export type Input = { forward: number; right: number; jump: boolean };
+export type Input = { forward: number; right: number; jump: boolean; crouch?: boolean };
 
 /** Capsule moved by Rapier's character controller; we own gravity, jump and momentum. */
 export class Player {
@@ -18,6 +21,7 @@ export class Player {
   yaw = 0;
   pitch = 0;
   grounded = false;
+  crouching = false;
   private readonly kcc: RAPIER.KinematicCharacterController;
 
   constructor(world: RAPIER.World, spawn: THREE.Vector3) {
@@ -42,7 +46,41 @@ export class Player {
   }
 
   get eye(): THREE.Vector3 {
-    return this.position.add(new THREE.Vector3(0, EYE, 0));
+    return this.position.add(new THREE.Vector3(0, this.crouching ? CROUCH_EYE : EYE, 0));
+  }
+
+  /** Distance from the capsule center to the feet. */
+  get feet(): number {
+    return (this.crouching ? CROUCH_HALF : HALF_HEIGHT) + RADIUS;
+  }
+
+  /** Crouches or stands up; standing waits until there is headroom. */
+  private setCrouch(want: boolean, world: RAPIER.World, solid: (c: RAPIER.Collider) => boolean) {
+    if (want === this.crouching) return;
+    // on the ground the feet stay put; in the air the legs tuck up (as in Source)
+    const shift = (HALF_HEIGHT - CROUCH_HALF) * (want ? -1 : 1) * (this.grounded ? 1 : -1);
+    const at = this.position.add(new THREE.Vector3(0, shift, 0));
+    if (!want) {
+      const stand = new RAPIER.Capsule(HALF_HEIGHT, RADIUS);
+      const rot = { x: 0, y: 0, z: 0, w: 1 };
+      const filter = (c: RAPIER.Collider) => c.handle !== this.collider.handle && solid(c);
+      if (
+        world.intersectionWithShape(
+          at,
+          rot,
+          stand,
+          undefined,
+          undefined,
+          this.collider,
+          undefined,
+          filter,
+        )
+      )
+        return;
+    }
+    this.crouching = want;
+    this.collider.setHalfHeight(want ? CROUCH_HALF : HALF_HEIGHT);
+    this.position = at;
   }
 
   get forward(): THREE.Vector3 {
@@ -59,18 +97,25 @@ export class Player {
     this.pitch = Math.asin(THREE.MathUtils.clamp(f.y, -1, 1));
   }
 
-  step(h: number, input: Input, solid: (c: RAPIER.Collider) => boolean): void {
+  step(
+    h: number,
+    input: Input,
+    solid: (c: RAPIER.Collider) => boolean,
+    world?: RAPIER.World,
+  ): void {
+    if (world) this.setCrouch(!!input.crouch, world, solid);
     const wish = new THREE.Vector3(
       -Math.sin(this.yaw) * input.forward + Math.cos(this.yaw) * input.right,
       0,
       -Math.cos(this.yaw) * input.forward - Math.sin(this.yaw) * input.right,
     );
     if (wish.lengthSq() > 1) wish.normalize();
+    if (this.crouching) wish.multiplyScalar(CROUCH_SPEED);
 
     if (this.grounded) {
       this.vel.x = wish.x * SPEED;
       this.vel.z = wish.z * SPEED;
-      if (input.jump) this.vel.y = JUMP;
+      if (input.jump && !this.crouching) this.vel.y = JUMP;
     } else {
       // Air control steers but never brakes speed you got from a portal fling.
       const before = Math.hypot(this.vel.x, this.vel.z);

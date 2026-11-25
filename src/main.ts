@@ -1,10 +1,21 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { LEVELS, buildLevel, inside, type Box } from "./level";
+import { LEVELS, boxMesh, buildLevel, inside, type Box } from "./level";
 import { EYE, Player, type Input } from "./player";
 import { BODY_LAYER, loadBody, type Body } from "./body";
-import { makeButton, makeCube, makeDoor, makeElevator, makeEmitter, makeGun } from "./models";
+import {
+  makeButton,
+  makeCube,
+  makeDoor,
+  makeDropper,
+  makeElevator,
+  makeEmitter,
+  makeGun,
+  makeTurret,
+} from "./models";
+import { metalPlates } from "./textures";
+import { sfx, unlock } from "./sound";
 import {
   PORTAL_H,
   PORTAL_W,
@@ -303,6 +314,7 @@ function firePortal(i: number): boolean {
   if (cooldown > 0) return false;
   cooldown = FIRE_DELAY;
   lastFired = i;
+  sfx.fire(i);
   kick = 1;
   const aim = aimNow();
   const look = new THREE.Euler(player.pitch, player.yaw, 0, "YXZ");
@@ -326,8 +338,13 @@ function stepShots(h: number): void {
     scene.remove(s.mesh);
     if (!s.aim) continue;
     const frame = aimPortal(s.i, s.aim);
-    if (frame) openPortal(s.i, frame, s.aim.handle);
-    else burst(s.aim.point, s.aim.normal, COLORS[s.i]!);
+    if (frame) {
+      openPortal(s.i, frame, s.aim.handle);
+      sfx.open();
+    } else {
+      burst(s.aim.point, s.aim.normal, COLORS[s.i]!);
+      sfx.bad();
+    }
   }
 }
 
@@ -389,73 +406,151 @@ if (L.gooY !== undefined) {
   scene.add(goo);
 }
 
-// --- cube ----------------------------------------------------------------------------------
-const { group: cubeMesh, body: cubeMat } = makeCube();
-const CUBE_COLOR = cubeMat.color.getHex();
-const cubeBody = world.createRigidBody(
-  RAPIER.RigidBodyDesc.dynamic()
-    .setTranslation(...(L.cube ?? new THREE.Vector3(0, -100, 0)).toArray())
-    .setCcdEnabled(true)
-    .setEnabled(!!L.cube),
-);
-const cube = world.createCollider(
-  RAPIER.ColliderDesc.cuboid(0.25, 0.25, 0.25).setActiveHooks(
-    RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS,
-  ),
-  cubeBody,
-);
-cubeMesh.visible = !!L.cube;
-scene.add(cubeMesh);
-let holding = false;
-let dissolving = 0; // seconds left of the grill's dissolve, 0 when whole
+// --- props: cubes and turrets. Carried with E (also through portals), destroyed by grills and
+// goo; a lost cube drops in again from its dropper, a lost turret is gone. ----------------------
+type Prop = {
+  kind: "cube" | "turret";
+  home: THREE.Vector3 | null; // cubes respawn here
+  body: RAPIER.RigidBody;
+  collider: RAPIER.Collider;
+  group: THREE.Group;
+  mat: THREE.MeshStandardMaterial; // darkens as it dissolves
+  color: number;
+  dissolving: number; // seconds left of the grill's dissolve, 0 when whole
+  gone: boolean;
+  ignore: Set<number>; // host walls to pass while in a portal mouth
+  turret?: { set(s: "idle" | "alert" | "off"): void; alert: number; dead: boolean; tick: number };
+};
 const DISSOLVE_TIME = 1;
-let cubeIgnore = new Set<number>();
+const DROP_H = 1.8; // a dropper hangs this far over its cube's spot
+const props: Prop[] = [];
+const propOf = new Map<number, Prop>();
+function addProp(kind: Prop["kind"], at: THREE.Vector3, yaw = 0): Prop {
+  const m = kind === "cube" ? makeCube() : makeTurret();
+  const mat = "body" in m ? m.body : m.shell;
+  const body = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(at.x, at.y, at.z)
+      .setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw))
+      .setCcdEnabled(true),
+  );
+  const shape =
+    kind === "cube"
+      ? RAPIER.ColliderDesc.cuboid(0.25, 0.25, 0.25)
+      : RAPIER.ColliderDesc.cuboid(0.17, 0.55, 0.17).setTranslation(0, 0.05, 0);
+  const collider = world.createCollider(
+    shape.setActiveHooks(RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS),
+    body,
+  );
+  scene.add(m.group);
+  const p: Prop = {
+    kind,
+    home: kind === "cube" ? at.clone() : null,
+    body,
+    collider,
+    group: m.group,
+    mat,
+    color: mat.color.getHex(),
+    dissolving: 0,
+    gone: false,
+    ignore: new Set(),
+    ...("set" in m && { turret: { set: m.set, alert: 0, dead: false, tick: 0 } }),
+  };
+  props.push(p);
+  propOf.set(collider.handle, p);
+  if (p.home) {
+    const dropper = makeDropper();
+    dropper.position.copy(at).setY(at.y + DROP_H - 0.3);
+    scene.add(dropper);
+  }
+  return p;
+}
+for (const c of L.cubes ?? []) addProp("cube", c);
+for (const t of L.turrets ?? []) addProp("turret", t.p, t.yaw);
+const cubes = props.filter((p) => p.kind === "cube");
+
+let held: Prop | null = null;
 const hooks: RAPIER.PhysicsHooks = {
   filterContactPair: (c1, c2) =>
-    (c1 === cube.handle && cubeIgnore.has(c2)) || (c2 === cube.handle && cubeIgnore.has(c1))
+    propOf.get(c1)?.ignore.has(c2) || propOf.get(c2)?.ignore.has(c1)
       ? null
       : RAPIER.SolverFlags.COMPUTE_IMPULSE,
   filterIntersectionPair: () => true,
 };
 
-function stepCube(): void {
-  if (!L.cube) return;
-  const at = vec(cubeBody.translation());
-  if (dissolving > 0) {
-    // like Portal: it goes dark, hangs in the air and comes apart; a new one drops in
-    dissolving -= STEP;
-    cubeBody.setLinvel({ x: 0, y: 0.3, z: 0 }, true);
-    cubeMat.color.setScalar(0.1 + 0.5 * (dissolving / DISSOLVE_TIME));
-    if (Math.random() < 0.3) burst(at, new THREE.Vector3(0, 1, 0), 0xffaa55, 4, 0.4);
-    if (dissolving <= 0) {
-      dissolving = 0;
-      cubeMat.color.set(CUBE_COLOR);
-      cubeBody.setGravityScale(1, true);
-      cubeBody.setTranslation(L.cube, true);
-      cubeBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    }
+/** Destroys a prop: a cube drops in again from its dropper, a turret is gone for good. */
+function lose(p: Prop): void {
+  if (held === p) held = null;
+  if (p.home) {
+    p.body.setTranslation(p.home.clone().setY(p.home.y + DROP_H), true);
+    p.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    p.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    p.body.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
+    sfx.drop();
     return;
   }
-  if (inGrill(at, 0.3)) {
-    dissolving = DISSOLVE_TIME;
-    holding = false;
-    cubeBody.setGravityScale(0, true);
-    return;
-  }
-  if (holding) {
-    const target = player.eye.addScaledVector(player.forward, 1.5);
-    const pull = target.sub(at);
-    if (pull.length() > 3) holding = false; // left it behind (e.g. went through a portal)
-    else {
-      cubeBody.setLinvel(pull.multiplyScalar(12).clampLength(0, 15), true);
-      cubeBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  p.gone = true;
+  p.group.visible = false;
+  p.body.setEnabled(false);
+}
+
+function stepProps(): void {
+  for (const p of props) {
+    if (p.gone) continue;
+    const at = vec(p.body.translation());
+    if (p.dissolving > 0) {
+      // like Portal: it goes dark, hangs in the air and comes apart
+      p.dissolving -= STEP;
+      p.body.setLinvel({ x: 0, y: 0.3, z: 0 }, true);
+      p.mat.color.setHex(p.color).multiplyScalar(0.1 + 0.9 * (p.dissolving / DISSOLVE_TIME));
+      if (Math.random() < 0.3) burst(at, new THREE.Vector3(0, 1, 0), 0xffaa55, 4, 0.4);
+      if (p.dissolving <= 0) {
+        p.dissolving = 0;
+        p.mat.color.setHex(p.color);
+        p.body.setGravityScale(1, true);
+        lose(p);
+      }
+      continue;
     }
+    if (inGrill(at, 0.3)) {
+      p.dissolving = DISSOLVE_TIME;
+      if (held === p) held = null;
+      p.body.setGravityScale(0, true);
+      sfx.fizzle();
+      continue;
+    }
+    if ((L.gooY !== undefined && at.y < L.gooY) || at.y < -60) {
+      lose(p);
+      continue;
+    }
+    if (held === p) carry(p, at);
+  }
+}
+
+/**
+ * Pulls the held prop to 1.5 m in front of your eye. That spot may lie past a portal (you hold
+ * it through the opening) or the prop may be on the far side of one (you walked through first):
+ * of the spot and its images through the pair, it heads for the nearest, and goes through.
+ */
+function carry(p: Prop, at: THREE.Vector3): void {
+  const target = player.eye.addScaledVector(player.forward, 1.5);
+  let best = target;
+  for (const [from, to] of pairs()) {
+    const image = target.clone().applyMatrix4(pairMatrix(from.frame!, to.frame!));
+    if (image.distanceTo(at) < best.distanceTo(at)) best = image;
+  }
+  const pull = best.sub(at);
+  if (pull.length() > 3) held = null; // left behind
+  else {
+    p.body.setLinvel(pull.multiplyScalar(12).clampLength(0, 15), true);
+    p.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
   }
 }
 
 function use(): void {
-  if (holding) {
-    holding = false;
+  if (held) {
+    held = null;
+    sfx.drop();
     return;
   }
   const ray = new RAPIER.Ray(player.eye, player.forward);
@@ -469,15 +564,183 @@ function use(): void {
     undefined,
     (c) => !grillHandles.has(c.handle),
   );
-  holding = hit?.collider.handle === cube.handle && dissolving === 0;
+  const p = hit && propOf.get(hit.collider.handle);
+  if (p && p.dissolving === 0 && !p.gone) {
+    held = p;
+    sfx.pickup();
+  }
+}
+
+/** Moves props that went in through a portal this step. */
+function travelProps(before: THREE.Vector3[]): void {
+  props.forEach((p, k) => {
+    if (p.gone) return;
+    const t = travel(before[k]!, vec(p.body.translation()));
+    if (!t) return;
+    const pos = vec(p.body.translation());
+    const vel = vec(p.body.linvel());
+    teleport(t.m, pos, vel);
+    fitInOpening(t.to, pos, p.kind === "cube" ? 0.36 : 0.6, p.kind === "cube" ? 0.36 : 0.25);
+    const q = new THREE.Quaternion()
+      .setFromRotationMatrix(t.m)
+      .multiply(new THREE.Quaternion().copy(p.body.rotation()));
+    p.body.setTranslation(pos, true);
+    p.body.setLinvel(vel, true);
+    p.body.setRotation(q, true);
+  });
+}
+
+// --- turrets: see you inside a 50° cone, wake for half a second, then fire; knocked over (a
+// dropped cube, a toss), they shut down for good. Damage heals after a second out of fire. ----
+// shortcut: range, cone, delay and damage are tuned by eye; Portal's numbers aren't published.
+const TURRET_RANGE = 20;
+const TURRET_CONE = Math.cos((50 * Math.PI) / 180);
+const TURRET_DPS = 70;
+let health = 100;
+let sinceHurt = 10;
+const lineGeo = () =>
+  new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+const laserMat = new THREE.LineBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.7 });
+const tracerMat = new THREE.LineBasicMaterial({ color: 0xffe0a0 });
+const lasers = new Map(
+  props
+    .filter((p) => p.turret)
+    .map((p) => {
+      const laser = new THREE.Line(lineGeo(), laserMat);
+      const tracer = new THREE.Line(lineGeo(), tracerMat);
+      laser.frustumCulled = tracer.frustumCulled = false;
+      tracer.visible = false;
+      scene.add(laser, tracer);
+      return [p, { laser, tracer }] as const;
+    }),
+);
+
+const turretEye = (p: Prop) => {
+  const q = new THREE.Quaternion().copy(p.body.rotation());
+  return {
+    eye: vec(p.body.translation()).add(new THREE.Vector3(0, 0.3, 0.22).applyQuaternion(q)),
+    fwd: new THREE.Vector3(0, 0, 1).applyQuaternion(q),
+    up: new THREE.Vector3(0, 1, 0).applyQuaternion(q),
+  };
+};
+const solidRay = (from: THREE.Vector3, dir: THREE.Vector3, max: number, skip: RAPIER.Collider) =>
+  world.castRay(
+    new RAPIER.Ray(from, dir),
+    max,
+    true,
+    RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+    undefined,
+    skip,
+  );
+
+function stepTurrets(h: number): void {
+  sinceHurt += h;
+  for (const p of props) {
+    const t = p.turret;
+    if (!t || p.gone || t.dead) continue;
+    const { eye, fwd, up } = turretEye(p);
+    if (up.y < 0.5) {
+      t.dead = true; // tipped over: shuts down
+      t.set("off");
+      sfx.turretOff();
+      continue;
+    }
+    const d = player.position.sub(eye);
+    const dist = d.length();
+    d.divideScalar(dist);
+    const blocked = solidRay(eye, d, dist, p.collider);
+    const sees =
+      held !== p &&
+      p.dissolving === 0 &&
+      dist < TURRET_RANGE &&
+      d.dot(fwd) > TURRET_CONE &&
+      (!blocked || blocked.timeOfImpact >= dist - 0.4);
+    t.alert = sees ? t.alert + h : Math.max(0, t.alert - h);
+    t.set(t.alert > 0 ? "alert" : "idle");
+    t.tick -= h;
+    if (sees && t.alert > 0.5) {
+      health -= TURRET_DPS * h;
+      sinceHurt = 0;
+      if (t.tick <= 0) {
+        t.tick = 0.08;
+        sfx.turretShot();
+      }
+    }
+  }
+  if (sinceHurt > 1) health = Math.min(100, health + 50 * h);
+  if (health <= 0) die();
+}
+
+/** Laser sights and muzzle tracers, drawn each frame. */
+function drawTurrets(): void {
+  for (const [p, { laser, tracer }] of lasers) {
+    const t = p.turret!;
+    laser.visible = !p.gone && !t.dead;
+    tracer.visible = laser.visible && t.alert > 0.5 && t.tick > 0.04;
+    if (!laser.visible) continue;
+    const { eye, fwd } = turretEye(p);
+    const hit = solidRay(eye, fwd, 40, p.collider);
+    const end = eye.clone().addScaledVector(fwd, hit ? hit.timeOfImpact : 40);
+    laser.geometry.attributes.position!.setXYZ(0, eye.x, eye.y, eye.z);
+    laser.geometry.attributes.position!.setXYZ(1, end.x, end.y, end.z);
+    laser.geometry.attributes.position!.needsUpdate = true;
+    if (tracer.visible) {
+      const at = player.position.add(new THREE.Vector3().randomDirection().multiplyScalar(0.3));
+      tracer.geometry.attributes.position!.setXYZ(0, eye.x, eye.y, eye.z);
+      tracer.geometry.attributes.position!.setXYZ(1, at.x, at.y, at.z);
+      tracer.geometry.attributes.position!.needsUpdate = true;
+    }
+  }
+}
+
+// --- moving platforms: kinematic, carry whoever stands on them ---------------------------------
+// shortcut: 2 m/s with a 1 s pause at each end, tuned by eye.
+const PLATFORM_SPEED = 2;
+const platforms = (L.platforms ?? []).map((d) => {
+  const body = world.createRigidBody(
+    RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(d.a.x, d.a.y, d.a.z),
+  );
+  world.createCollider(RAPIER.ColliderDesc.cuboid(d.s[0] / 2, d.s[1] / 2, d.s[2] / 2), body);
+  const mesh = boxMesh({ p: [0, 0, 0], s: d.s }, metalPlates, true);
+  scene.add(mesh);
+  return { d, body, mesh, t: 0, dir: 1, wait: 0, pos: d.a.clone() };
+});
+
+/** Moves the platforms one step; you ride along if you stand on top. */
+function stepPlatforms(h: number): void {
+  for (const pl of platforms) {
+    if (pl.d.on === "caught" && !caught) continue;
+    const prev = pl.pos.clone();
+    if (pl.wait > 0) pl.wait -= h;
+    else {
+      const len = pl.d.a.distanceTo(pl.d.b);
+      pl.t = THREE.MathUtils.clamp(pl.t + (pl.dir * PLATFORM_SPEED * h) / len, 0, 1);
+      if (pl.t === 0 || pl.t === 1) {
+        pl.dir = -pl.dir;
+        pl.wait = 1;
+      }
+    }
+    pl.pos.lerpVectors(pl.d.a, pl.d.b, pl.t);
+    pl.body.setNextKinematicTranslation(pl.pos);
+    const p = player.position;
+    const [sx, sy, sz] = pl.d.s;
+    const top = prev.y + sy / 2;
+    if (
+      Math.abs(p.x - prev.x) < sx / 2 + 0.2 &&
+      Math.abs(p.z - prev.z) < sz / 2 + 0.2 &&
+      Math.abs(p.y - player.feet - top) < 0.15
+    )
+      player.position = p.add(pl.pos.clone().sub(prev));
+  }
 }
 
 // --- button, door, catcher, exit ---------------------------------------------------------
-const button = makeButton();
-if (L.button) {
-  button.group.position.copy(L.button);
-  scene.add(button.group);
-}
+const buttons = (L.buttons ?? []).map((at) => {
+  const b = makeButton();
+  b.group.position.copy(at);
+  scene.add(b.group);
+  return { at, ...b, down: false };
+});
 
 const door = L.door && makeDoor(L.door.s);
 const doorMesh = door && door.group;
@@ -577,6 +840,7 @@ function stepPellet(h: number): void {
   if (hit) {
     if (hit.collider.handle === catcherHandle) {
       caught = true;
+      sfx.catch();
       catcher.ring.color.set(0x3dff8a);
       burst(pellet.pos, pellet.dir.clone().negate(), 0xfff2a8, 60, 0.6);
       pellet = null;
@@ -584,6 +848,7 @@ function stepPellet(h: number): void {
     }
     pellet.pos.addScaledVector(pellet.dir, Math.max(0, hit.timeOfImpact - PELLET_R));
     pellet.dir.reflect(vec(hit.normal)).normalize();
+    sfx.bounce();
   } else {
     const prev = pellet.pos.clone();
     pellet.pos.addScaledVector(pellet.dir, reach);
@@ -612,10 +877,13 @@ function popPellet(wait: number): void {
 // --- death ----------------------------------------------------------------------------
 let deaths = 0;
 const flash = document.getElementById("flash")!;
+const hurt = document.getElementById("hurt")!;
 const fade = document.getElementById("fade")!;
 function die(): void {
   deaths++;
-  holding = false;
+  held = null;
+  health = 100;
+  sfx.death();
   player.position = L.spawn.clone();
   player.vel.set(0, 0, 0);
   player.yaw = L.yaw;
@@ -633,42 +901,62 @@ function step(): void {
   stepShots(STEP);
   stepBursts(STEP);
   for (const p of portals) p.age += STEP;
-  stepCube();
+  stepProps();
+  stepTurrets(STEP);
+  stepPlatforms(STEP);
 
   const prev = player.position;
   const walls = passThrough(prev, player.vel);
+  const fall = player.vel.y;
+  const wasGrounded = player.grounded;
   player.step(
     STEP,
     complete ? still : input,
     (c) =>
-      !walls.has(c.handle) && !grillHandles.has(c.handle) && !(holding && c.handle === cube.handle),
+      !walls.has(c.handle) &&
+      !grillHandles.has(c.handle) &&
+      !(held && c.handle === held.collider.handle),
+    world,
   );
+  if (player.grounded && !wasGrounded && fall < -6) sfx.land();
   const t = travel(prev, player.position);
   if (t) {
     const pos = player.position;
     const f = player.forward;
     teleport(t.m, pos, player.vel);
-    fitInOpening(t.to, pos, 0.8, 0.3);
+    fitInOpening(t.to, pos, player.feet, 0.3);
+    sfx.enter();
     player.position = pos;
     player.look(f.applyMatrix3(new THREE.Matrix3().setFromMatrix4(t.m))); // roll dropped: stay upright
     player.grounded = false;
   }
-  if (L.gooY !== undefined && player.position.y - 0.8 < L.gooY) die();
+  if (L.gooY !== undefined && player.position.y - player.feet < L.gooY) die();
 
   // walking through a grill fizzles both your portals
   const nowInGrill = inGrill(player.position, 0.4);
   if (nowInGrill && !playerInGrill) for (const i of [0, 1]) closePortal(i, true);
   playerInGrill = nowInGrill;
 
-  // the door follows the button (cube or player on it) or opens for good once a pellet is caught
-  const onButton = (p: THREE.Vector3, h: number) =>
-    !!L.button && Math.hypot(p.x - L.button.x, p.z - L.button.z) < 0.7 && p.y < L.button.y + h;
-  const pressed =
-    (dissolving === 0 && onButton(vec(cubeBody.translation()), 0.6)) ||
-    onButton(player.position, 1.2);
-  button.set(pressed);
+  // Buttons: held down by a cube or by you. The door is open while every button is down, or
+  // for good once a pellet is caught (unless the catcher drives a platform instead).
+  const onButton = (at: THREE.Vector3, p: THREE.Vector3, h: number) =>
+    Math.hypot(p.x - at.x, p.z - at.z) < 0.7 && p.y > at.y - 0.2 && p.y < at.y + h;
+  for (const b of buttons) {
+    const down =
+      cubes.some(
+        (c) => !c.gone && c.dissolving === 0 && onButton(b.at, vec(c.body.translation()), 0.6),
+      ) || onButton(b.at, player.position, 1.2);
+    if (down !== b.down) sfx.button(down);
+    b.down = down;
+    b.set(down);
+  }
+  const needsCatch = !!L.catcher && !platforms.some((pl) => pl.d.on === "caught");
+  const open =
+    (buttons.length > 0 || needsCatch) && buttons.every((b) => b.down) && (!needsCatch || caught);
   if (L.door && doorBody) {
-    doorRise = THREE.MathUtils.clamp(doorRise + (pressed || caught ? 4 : -4) * STEP, 0, 3.1);
+    const was = doorRise;
+    doorRise = THREE.MathUtils.clamp(doorRise + (open ? 4 : -4) * STEP, 0, 3.1);
+    if ((was === 0 && doorRise > 0) || (was === 3.1 && doorRise < 3.1)) sfx.door();
     doorBody.setNextKinematicTranslation({
       x: L.door.p[0],
       y: L.door.p[1] + doorRise,
@@ -676,23 +964,10 @@ function step(): void {
     });
   }
 
-  const cubePrev = vec(cubeBody.translation());
-  cubeIgnore = passThrough(cubePrev, vec(cubeBody.linvel()));
+  const before = props.map((p) => vec(p.body.translation()));
+  for (const p of props) p.ignore = passThrough(before[props.indexOf(p)]!, vec(p.body.linvel()));
   world.step(undefined, hooks);
-
-  const ct = travel(cubePrev, vec(cubeBody.translation()));
-  if (ct) {
-    const pos = vec(cubeBody.translation());
-    const vel = vec(cubeBody.linvel());
-    teleport(ct.m, pos, vel);
-    fitInOpening(ct.to, pos, 0.36, 0.36); // the cube's corner reach
-    const q = new THREE.Quaternion()
-      .setFromRotationMatrix(ct.m)
-      .multiply(new THREE.Quaternion().copy(cubeBody.rotation()));
-    cubeBody.setTranslation(pos, true);
-    cubeBody.setLinvel(vel, true);
-    cubeBody.setRotation(q, true);
-  }
+  travelProps(before);
 
   stepPellet(STEP);
   body?.update(STEP, player);
@@ -705,6 +980,7 @@ function step(): void {
   ) {
     complete = true;
     elevT = 0;
+    sfx.elevator();
   }
   if (complete) {
     elevT += STEP;
@@ -769,9 +1045,14 @@ function render(): void {
   camera.position.copy(player.eye);
   camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
   camera.updateMatrixWorld();
-  cubeMesh.position.copy(cubeBody.translation());
-  cubeMesh.quaternion.copy(cubeBody.rotation());
-  cubeMesh.scale.setScalar(dissolving > 0 ? 0.4 + 0.6 * (dissolving / DISSOLVE_TIME) : 1);
+  for (const p of props) {
+    p.group.position.copy(p.body.translation());
+    p.group.quaternion.copy(p.body.rotation());
+    p.group.scale.setScalar(p.dissolving > 0 ? 0.4 + 0.6 * (p.dissolving / DISSOLVE_TIME) : 1);
+  }
+  for (const pl of platforms) pl.mesh.position.copy(pl.pos);
+  drawTurrets();
+  hurt.style.opacity = String(((100 - Math.max(0, health)) / 100) * 0.7);
   if (doorMesh) doorMesh.position.y = L.door!.p[1] + doorRise;
   door?.set(doorRise > 0.05);
   pelletMesh.visible = !!pellet;
@@ -881,8 +1162,10 @@ const syncInput = () => {
   input.forward = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0);
   input.right = (keys.has("KeyD") ? 1 : 0) - (keys.has("KeyA") ? 1 : 0);
   input.jump = keys.has("Space");
+  input.crouch = keys.has("ControlLeft") || keys.has("ControlRight") || keys.has("KeyC");
 };
 addEventListener("keydown", (e) => {
+  unlock();
   keys.add(e.code);
   if (e.code === "KeyE" && !e.repeat) use();
   if (e.code === "KeyR") location.reload();
@@ -898,6 +1181,7 @@ addEventListener("keyup", (e) => {
 const canvas = renderer.domElement;
 const locked = () => document.pointerLockElement === canvas;
 canvas.addEventListener("click", () => {
+  unlock();
   if (!locked() && !complete) void canvas.requestPointerLock();
 });
 document.addEventListener("pointerlockchange", () => {
@@ -949,9 +1233,14 @@ Object.assign(window, {
     },
     fire: firePortal,
     use,
-    placeCube(x: number, y: number, z: number) {
-      cubeBody.setTranslation({ x, y, z }, true);
-      cubeBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    placeCube(x: number, y: number, z: number, i = 0) {
+      cubes[i]!.body.setTranslation({ x, y, z }, true);
+      cubes[i]!.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    },
+    /** Puts prop `i` (cubes first, then turrets) at a spot, e.g. to drop it on a turret. */
+    placeProp(i: number, x: number, y: number, z: number) {
+      props[i]!.body.setTranslation({ x, y, z }, true);
+      props[i]!.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     },
     state: () => ({
       level: levelNo,
@@ -959,11 +1248,17 @@ Object.assign(window, {
       pos: player.position.toArray(),
       vel: player.vel.toArray(),
       eye: player.eye.toArray(),
-      cube: vec(cubeBody.translation()).toArray(),
+      cube: cubes[0] ? vec(cubes[0].body.translation()).toArray() : [0, 0, 0],
+      cubes: cubes.map((c) => vec(c.body.translation()).toArray()),
+      turrets: props.filter((p) => p.turret).map((p) => !p.gone && !p.turret!.dead),
+      health,
+      crouching: player.crouching,
+      buttons: buttons.map((b) => b.down),
+      platforms: platforms.map((pl) => pl.pos.toArray()),
       grounded: player.grounded,
       aim: aimNow()?.point.toArray() ?? null,
-      holding,
-      dissolving: dissolving > 0,
+      holding: !!held,
+      dissolving: cubes.some((c) => c.dissolving > 0),
       doorOpen: doorRise > 2.5,
       complete,
       body: !!body,
