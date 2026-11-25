@@ -128,17 +128,17 @@ type Portal = {
   host: number;
   rim: RAPIER.Collider[];
   mesh: THREE.Mesh;
-  rt: THREE.WebGLRenderTarget;
+  rts: THREE.WebGLRenderTarget[]; // two, so a recursive view can read one while drawing the other
   age: number; // seconds since it opened, drives the opening animation
 };
 const rimHandles = new Set<number>();
 const portals: Portal[] = COLORS.map((color) => {
-  const rt = new THREE.WebGLRenderTarget(size.x, size.y);
+  const rts = [0, 1].map(() => new THREE.WebGLRenderTarget(size.x, size.y));
   const mesh = new THREE.Mesh(
     portalGeo,
     new THREE.ShaderMaterial({
       uniforms: {
-        map: { value: rt.texture },
+        map: { value: rts[0]!.texture },
         res: { value: size },
         color: { value: new THREE.Color(color) },
         open: { value: 0 },
@@ -169,7 +169,7 @@ const portals: Portal[] = COLORS.map((color) => {
   mesh.visible = false;
   mesh.matrixAutoUpdate = false;
   scene.add(mesh);
-  return { frame: null, host: -1, rim: [], mesh, rt, age: 0 };
+  return { frame: null, host: -1, rim: [], mesh, rts, age: 0 };
 });
 
 function openPortal(i: number, frame: Frame, handle: number): void {
@@ -721,6 +721,30 @@ function step(): void {
 
 // --- rendering -------------------------------------------------------------------
 const clip = new THREE.Plane();
+// shortcut: Portal's own recursion depth isn't documented for Portal 1; 4 views deep is plenty
+// for facing portals and each level costs a full scene render.
+const MAX_DEPTH = 4;
+const frustum = new THREE.Frustum();
+const portalBox = new THREE.Box3();
+const viewProj = new THREE.Matrix4();
+
+/** Can a camera with world matrix `cam` (and our projection) see the front of portal `p`? */
+function sees(cam: THREE.Matrix4, p: Portal): boolean {
+  const f = p.frame!;
+  const eye = new THREE.Vector3().setFromMatrixPosition(cam);
+  if (eye.sub(f.center).dot(f.normal) < -0.05) return false;
+  viewProj.copy(cam).invert().premultiply(camera.projectionMatrix);
+  frustum.setFromProjectionMatrix(viewProj);
+  const w = f.right.clone().multiplyScalar(PORTAL_W / 2);
+  const h = f.up.clone().multiplyScalar(PORTAL_H / 2);
+  portalBox.setFromPoints([
+    f.center.clone().add(w).add(h),
+    f.center.clone().add(w).sub(h),
+    f.center.clone().sub(w).add(h),
+    f.center.clone().sub(w).sub(h),
+  ]);
+  return frustum.intersectsBox(portalBox);
+}
 
 // The gun is drawn last over a cleared depth buffer (the usual FPS viewmodel pass), so it never
 // sinks into walls and never shows up in portal views.
@@ -759,25 +783,6 @@ function render(): void {
   for (const i of [0, 1]) reticle.classList.toggle(`can${i}`, !!aim && aimPortal(i, aim) !== null);
   reticle.dataset.last = String(lastFired);
 
-  const open = pairs().length > 0;
-  for (const p of portals)
-    (p.mesh.material as THREE.ShaderMaterial).uniforms.open!.value = open ? 1 : 0;
-
-  // What you see through `from` is the room in front of `to`, from a camera moved through the pair.
-  for (const p of portals) p.mesh.visible = false; // no recursion yet: a portal never samples itself
-  for (const [from, to] of pairs()) {
-    portalCam.matrixWorld.multiplyMatrices(pairMatrix(from.frame!, to.frame!), camera.matrixWorld);
-    portalCam.matrixWorldInverse.copy(portalCam.matrixWorld).invert();
-    portalCam.projectionMatrix.copy(camera.projectionMatrix);
-    portalCam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
-    // drop everything behind the exit portal (its wall, the room behind it)
-    clip.setFromNormalAndCoplanarPoint(to.frame!.normal, to.frame!.center);
-    renderer.clippingPlanes = [clip];
-    renderer.setRenderTarget(from.rt);
-    renderer.render(scene, portalCam);
-  }
-  renderer.clippingPlanes = [];
-  renderer.setRenderTarget(null);
   for (const p of portals) {
     p.mesh.visible = p.frame !== null;
     if (!p.frame) continue;
@@ -787,7 +792,43 @@ function render(): void {
       .copy(p.frame.matrix)
       .multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.005))
       .multiply(new THREE.Matrix4().makeScale(k, k, 1));
+    p.mesh.matrixWorld.copy(p.mesh.matrix);
   }
+
+  // What you see through `from` is the room in front of `to`, from a camera moved through the
+  // pair. When that room shows `from` again (portals facing each other), draw it recursively:
+  // deepest view first, each level sampling the one below (Ilett's recursive portal method).
+  portalCam.projectionMatrix.copy(camera.projectionMatrix);
+  portalCam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+  for (const [from, to] of pairs()) {
+    if (!sees(camera.matrixWorld, from)) continue;
+    const m = pairMatrix(from.frame!, to.frame!);
+    const cams = [m.clone().multiply(camera.matrixWorld)];
+    // `from` can only show up again if it sits in the room in front of `to`
+    const facing = from.frame!.center.clone().sub(to.frame!.center).dot(to.frame!.normal) > 0;
+    while (facing && cams.length < MAX_DEPTH && sees(cams.at(-1)!, from))
+      cams.push(m.clone().multiply(cams.at(-1)!));
+    // drop everything behind the exit portal (its wall, the room behind it)
+    clip.setFromNormalAndCoplanarPoint(to.frame!.normal, to.frame!.center);
+    renderer.clippingPlanes = [clip];
+    to.mesh.visible = false;
+    const u = (from.mesh.material as THREE.ShaderMaterial).uniforms;
+    for (let i = cams.length - 1; i >= 0; i--) {
+      u.open!.value = i === cams.length - 1 ? 0 : 1; // the deepest one shows its colour
+      portalCam.matrixWorld.copy(cams[i]!);
+      portalCam.matrixWorldInverse.copy(cams[i]!).invert();
+      const rt = from.rts[i % 2]!;
+      renderer.setRenderTarget(rt);
+      renderer.render(scene, portalCam);
+      u.map!.value = rt.texture;
+    }
+    to.mesh.visible = true;
+  }
+  renderer.clippingPlanes = [];
+  renderer.setRenderTarget(null);
+  const open = pairs().length > 0;
+  for (const p of portals)
+    (p.mesh.material as THREE.ShaderMaterial).uniforms.open!.value = open ? 1 : 0;
   // after the doors shut: a rumble, then fade to black
   const leave = THREE.MathUtils.clamp(
     (elevT - ELEV_CLOSE - 0.2) / (ELEV_LEAVE - ELEV_CLOSE - 0.2),
@@ -879,7 +920,7 @@ addEventListener("resize", () => {
   gunCam.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   renderer.getDrawingBufferSize(size);
-  for (const p of portals) p.rt.setSize(size.x, size.y);
+  for (const p of portals) for (const rt of p.rts) rt.setSize(size.x, size.y);
 });
 
 let last = performance.now();
