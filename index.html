@@ -102,7 +102,61 @@
         pointer-events: none;
         text-align: center;
       }
-      #hud div {
+      #hud > div {
+        pointer-events: auto;
+        max-width: 560px;
+      }
+      #hud h1 {
+        margin: 0 0 4px;
+        font-size: 26px;
+        font-weight: 600;
+      }
+      #hud p {
+        margin: 0 0 14px;
+        color: #bbb;
+      }
+      #hud button {
+        font: inherit;
+        font-size: 18px;
+        padding: 8px 36px;
+        border: 0;
+        border-radius: 6px;
+        background: #2f8cff;
+        color: #fff;
+        cursor: pointer;
+      }
+      #hud button:hover,
+      #hud button:focus-visible {
+        background: #ff8a1f;
+      }
+      #hud .levels {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 4px 16px;
+        margin: 16px 0;
+        text-align: left;
+      }
+      #hud .levels a {
+        text-decoration: none;
+      }
+      #hud .levels a.here {
+        font-weight: 700;
+        color: #fff;
+      }
+      #hud details {
+        margin-bottom: 12px;
+        text-align: left;
+      }
+      #hud summary {
+        cursor: pointer;
+      }
+      #hud label {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 6px 0;
+      }
+      #hud > div {
         background: #000a;
         padding: 16px 24px;
         border-radius: 8px;

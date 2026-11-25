@@ -15,7 +15,8 @@ import {
   makeTurret,
 } from "./models";
 import { metalPlates } from "./textures";
-import { sfx, unlock } from "./sound";
+import { setVolume, sfx, unlock } from "./sound";
+import { markDone, menu } from "./menu";
 import {
   PORTAL_H,
   PORTAL_W,
@@ -986,11 +987,12 @@ function step(): void {
     elevT += STEP;
     elevator.close(Math.min(1, elevT / ELEV_CLOSE));
     if (elevT >= ELEV_LEAVE && elevT - STEP < ELEV_LEAVE) {
+      markDone(levelNo);
       if (levelNo < LEVELS.length) goTo(levelNo + 1);
-      else
-        showMessage(
-          `All ${LEVELS.length} levels complete<br><small>R play again · 1-${LEVELS.length} pick a level</small>`,
-        );
+      else {
+        if (document.pointerLockElement) document.exitPointerLock();
+        screen.show("end", `All ${LEVELS.length} chambers done. Thanks for playing.`);
+      }
     }
   }
 }
@@ -1142,20 +1144,26 @@ function render(): void {
 
 // --- input, HUD, loop --------------------------------------------------------------------
 const hud = document.getElementById("hud")!;
-const msg = document.getElementById("msg")!;
 const goTo = (n: number) => {
   location.search = bot ? `?bot&level=${n}` : `?level=${n}`;
 };
-msg.innerHTML =
-  `<b>${levelNo}. ${L.name}</b> · ${L.hint}<br>Click to play<br>` +
-  `<small>WASD move · Space jump · Left/Right click portals · E pick up · R restart</small><br>` +
-  `<small>Levels: ${LEVELS.map((l, i) => `<a href="?level=${i + 1}">${i + 1} ${l.name}</a>`).join(" · ")}</small>`;
+let sens = 1;
+const screen = menu({
+  levels: LEVELS,
+  current: levelNo,
+  onPlay: () => {
+    unlock();
+    void canvas.requestPointerLock();
+  },
+  onSettings: (st) => {
+    sens = st.sens;
+    camera.fov = st.fov;
+    camera.updateProjectionMatrix();
+    setVolume(st.volume);
+  },
+});
+if (!bot) screen.show("start");
 hud.hidden = bot;
-function showMessage(html: string): void {
-  msg.innerHTML = html;
-  hud.hidden = false;
-  if (document.pointerLockElement) document.exitPointerLock();
-}
 
 const keys = new Set<string>();
 const syncInput = () => {
@@ -1170,7 +1178,8 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyE" && !e.repeat) use();
   if (e.code === "KeyR") location.reload();
   const digit = /^Digit(\d)$/.exec(e.code);
-  if (digit && Number(digit[1]) >= 1 && Number(digit[1]) <= LEVELS.length) goTo(Number(digit[1]));
+  const n = digit && (Number(digit[1]) || 10); // 0 is level 10
+  if (n && n <= LEVELS.length) goTo(n);
   syncInput();
 });
 addEventListener("keyup", (e) => {
@@ -1185,7 +1194,8 @@ canvas.addEventListener("click", () => {
   if (!locked() && !complete) void canvas.requestPointerLock();
 });
 document.addEventListener("pointerlockchange", () => {
-  hud.hidden = locked() || (bot && !complete);
+  hud.hidden = locked() || bot;
+  if (!locked() && !bot && !(complete && levelNo === LEVELS.length)) screen.show("pause");
 });
 canvas.addEventListener("mousedown", (e) => {
   if (locked() && (e.button === 0 || e.button === 2)) firePortal(e.button === 0 ? 0 : 1);
@@ -1193,8 +1203,8 @@ canvas.addEventListener("mousedown", (e) => {
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 addEventListener("mousemove", (e) => {
   if (!locked()) return;
-  player.yaw -= e.movementX * 0.0022;
-  player.pitch = THREE.MathUtils.clamp(player.pitch - e.movementY * 0.0022, -1.55, 1.55);
+  player.yaw -= e.movementX * 0.0022 * sens;
+  player.pitch = THREE.MathUtils.clamp(player.pitch - e.movementY * 0.0022 * sens, -1.55, 1.55);
 });
 
 addEventListener("resize", () => {
@@ -1212,6 +1222,7 @@ let acc = 0;
 renderer.setAnimationLoop((now) => {
   acc += Math.min((now - last) / 1000, 0.1);
   last = now;
+  if (!bot && !locked() && !complete) acc = 0; // paused while the menu is open
   if (!bot) for (; acc >= STEP; acc -= STEP) step();
   render();
 });
