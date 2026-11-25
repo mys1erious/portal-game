@@ -103,43 +103,115 @@ export function makeEmitter(color: number): { group: THREE.Group; ring: THREE.Me
   return { group: g, ring };
 }
 
+/** Lathe around the gun's axis: profile is [radius, distance forward], placed from `z` on. */
+function lathe(profile: [number, number][], mat: THREE.Material, z: number, segments = 32) {
+  const geo = new THREE.LatheGeometry(
+    profile.map(([r, y]) => new THREE.Vector2(r, y)),
+    segments,
+  ).rotateX(-Math.PI / 2); // lathe's +y becomes forward (-z)
+  return mesh(geo, mat, 0, 0, z);
+}
+
 /**
- * The portal gun in your hands, drawn in its own pass after the world. Like Portal's, a light
- * on it shows the colour fired last. `kick` pushes it back when firing.
+ * The portal gun in your hands, drawn in its own pass after the world. Our own design: a white
+ * shell, a glass chamber with a coil that glows in the colour fired last (Portal's gun also
+ * shows that colour), and a flared emitter with four fins and a lit muzzle ring.
  */
 export function makeGun(): { group: THREE.Group; setColor(c: number): void } {
   const g = new THREE.Group();
-  const body = mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.42, 24), white).rotateX(Math.PI / 2);
-  g.add(body);
-  g.add(mesh(new THREE.SphereGeometry(0.095, 24, 16), white, 0, 0, 0.21));
-  g.add(mesh(new THREE.BoxGeometry(0.06, 0.16, 0.08), dark, 0, -0.12, 0.12).rotateX(0.3)); // grip
-  // glass core along the top, lit in the last colour
-  const core = glow(0x2f8cff);
+  const lit = glow(0x2f8cff);
+  const glass = new THREE.MeshStandardMaterial({
+    color: 0xdff1ff,
+    transparent: true,
+    opacity: 0.25,
+    roughness: 0.05,
+    depthWrite: false,
+  });
+  // rear shell: rounded back, swelling, then tapering into the chamber
   g.add(
-    mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.24, 12), core, 0, 0.082, 0).rotateX(
-      Math.PI / 2,
+    lathe(
+      [
+        [0, 0],
+        [0.045, 0.004],
+        [0.075, 0.03],
+        [0.092, 0.08],
+        [0.095, 0.15],
+        [0.088, 0.22],
+        [0.068, 0.26],
+        [0.06, 0.27],
+      ],
+      white,
+      0.27,
+      48,
     ),
   );
-  // dark front collar and three prongs
   g.add(
-    mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.06, 24), dark, 0, 0, -0.23).rotateX(
-      Math.PI / 2,
-    ),
-  );
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * Math.PI * 2 + Math.PI / 2;
-    const prong = mesh(
-      new THREE.BoxGeometry(0.025, 0.025, 0.16),
+    lathe(
+      [
+        [0.096, 0.15],
+        [0.096, 0.158],
+      ],
       dark,
-      Math.cos(a) * 0.07,
-      Math.sin(a) * 0.07,
-      -0.3,
-    );
-    prong.lookAt(new THREE.Vector3(Math.cos(a) * 0.03, Math.sin(a) * 0.03, -0.42));
-    g.add(prong);
+      0.27,
+      48,
+    ),
+  ); // seam band
+  // glass chamber with a glowing coil inside
+  g.add(
+    lathe(
+      [
+        [0.058, 0],
+        [0.058, 0.12],
+      ],
+      glass,
+      0,
+      32,
+    ),
+  );
+  const helix = new THREE.CatmullRomCurve3(
+    Array.from({ length: 65 }, (_, i) => {
+      const a = (i / 64) * Math.PI * 2 * 5;
+      return new THREE.Vector3(Math.cos(a) * 0.032, Math.sin(a) * 0.032, -(i / 64) * 0.11);
+    }),
+  );
+  g.add(mesh(new THREE.TubeGeometry(helix, 200, 0.006, 6), lit, 0, 0, -0.005));
+  g.add(
+    mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.12, 8).rotateX(Math.PI / 2), lit, 0, 0, -0.06),
+  );
+  // dark collar flaring into the emitter
+  g.add(
+    lathe(
+      [
+        [0.064, 0],
+        [0.068, 0.015],
+        [0.052, 0.04],
+        [0.05, 0.08],
+        [0.07, 0.13],
+        [0.088, 0.15],
+        [0.084, 0.155],
+        [0.062, 0.15],
+        [0.04, 0.12],
+      ],
+      dark,
+      -0.12,
+      40,
+    ),
+  );
+  g.add(mesh(new THREE.TorusGeometry(0.075, 0.007, 8, 40), lit, 0, 0, -0.272));
+  for (let k = 0; k < 4; k++) {
+    const fin = new THREE.Group();
+    fin.add(mesh(new THREE.BoxGeometry(0.008, 0.035, 0.11), white, 0, 0.075, -0.2).rotateX(-0.25));
+    fin.rotation.z = Math.PI / 4 + (k * Math.PI) / 2;
+    g.add(fin);
   }
-  g.add(mesh(new THREE.SphereGeometry(0.025, 12, 8), core, 0, 0, -0.32));
-  return { group: g, setColor: (c) => core.color.set(c) };
+  // grip, trigger and a top rail
+  g.add(mesh(new THREE.BoxGeometry(0.04, 0.11, 0.05), dark, 0, -0.11, 0.14).rotateX(0.35));
+  g.add(mesh(new THREE.BoxGeometry(0.012, 0.035, 0.02), dark, 0, -0.085, 0.085));
+  g.add(mesh(new THREE.BoxGeometry(0.024, 0.016, 0.14), dark, 0, 0.09, 0.13));
+  return {
+    group: g,
+    setColor: (c) => lit.color.set(c),
+  };
 }
 
 /**
