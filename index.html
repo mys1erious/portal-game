@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>portal-game</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #111;
+        font:
+          15px/1.4 system-ui,
+          sans-serif;
+        color: #eee;
+      }
+      canvas {
+        display: block;
+      }
+      #crosshair {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        width: 6px;
+        height: 6px;
+        margin: -3px;
+        border-radius: 50%;
+        background: #fff;
+        mix-blend-mode: difference;
+        pointer-events: none;
+      }
+      #hud {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
+        text-align: center;
+      }
+      #hud div {
+        background: #000a;
+        padding: 16px 24px;
+        border-radius: 8px;
+      }
+      #hud[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="crosshair"></div>
+    <div id="hud">
+      <div id="msg">
+        Click to play<br /><small
+          >WASD move · Space jump · Left/Right click portals · E pick up · R restart</small
+        >
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
