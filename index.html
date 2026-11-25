@@ -19,17 +19,65 @@
       canvas {
         display: block;
       }
-      #crosshair {
+      /* Portal 1's reticle: blue half left, orange half right; a half is filled when that
+         portal would open where you aim, hollow when it would not. */
+      #reticle {
         position: fixed;
         left: 50%;
         top: 50%;
-        width: 6px;
-        height: 6px;
-        margin: -3px;
-        border-radius: 50%;
-        background: #fff;
-        mix-blend-mode: difference;
+        width: 44px;
+        height: 44px;
+        margin: -22px;
         pointer-events: none;
+      }
+      #reticle path {
+        fill: none;
+        stroke-width: 2.5;
+      }
+      #reticle .b {
+        stroke: #2f8cff;
+      }
+      #reticle .o {
+        stroke: #ff8a1f;
+      }
+      #reticle.can0 .b {
+        fill: #2f8cff;
+      }
+      #reticle.can1 .o {
+        fill: #ff8a1f;
+      }
+      #reticle circle {
+        fill: #fff;
+      }
+      #reticle .lb,
+      #reticle .lo {
+        display: none;
+      }
+      #reticle[data-last="0"] .lb,
+      #reticle[data-last="1"] .lo {
+        display: block;
+      }
+      #flash {
+        position: fixed;
+        inset: 0;
+        background: #b00;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #flash.on {
+        animation: flash 0.8s ease-out;
+      }
+      @keyframes flash {
+        from {
+          opacity: 0.6;
+        }
+        to {
+          opacity: 0;
+        }
+      }
+      #hud a {
+        color: #9cf;
+        pointer-events: auto;
       }
       #hud {
         position: fixed;
@@ -50,14 +98,15 @@
     </style>
   </head>
   <body>
-    <div id="crosshair"></div>
-    <div id="hud">
-      <div id="msg">
-        Click to play<br /><small
-          >WASD move · Space jump · Left/Right click portals · E pick up · R restart</small
-        >
-      </div>
-    </div>
+    <svg id="reticle" viewBox="-22 -22 44 44" data-last="-1">
+      <path class="b" d="M -3 -12 A 7 12 0 0 0 -3 12 Z" />
+      <path class="o" d="M 3 -12 A 7 12 0 0 1 3 12 Z" />
+      <circle r="1.5" />
+      <ellipse class="lb" cx="-15" cy="13" rx="2.5" ry="4" fill="#2f8cff" />
+      <ellipse class="lo" cx="15" cy="13" rx="2.5" ry="4" fill="#ff8a1f" />
+    </svg>
+    <div id="flash"></div>
+    <div id="hud"><div id="msg"></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
