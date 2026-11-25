@@ -12,13 +12,15 @@
     "format:check": "oxfmt --check",
     "test": "vitest run",
     "e2e": "playwright test",
-    "check": "npm run format:check && npm run lint && npm test && npm run build"
+    "check": "npm run format:check && npm run lint && npm test && npm run build",
+    "review": "node --env-file=.env.local scripts/review-video.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@google/genai": "^3.6.1",
     "@playwright/test": "^1.65.1",
     "@types/three": "^0.187.0",
     "oxfmt": "^0.80.0",

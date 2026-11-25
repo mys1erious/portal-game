@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 type State = {
+  yaw: number;
   pos: number[];
   eye: number[];
   cube: number[];
@@ -11,6 +12,7 @@ type State = {
 type Game = {
   sim(steps: number, input?: { forward?: number; right?: number; jump?: boolean }): void;
   view(yaw: number, pitch: number): void;
+  placeEye(x: number, y: number, z: number): void;
   fire(i: number): boolean;
   use(): void;
   state(): State;
@@ -39,9 +41,12 @@ async function aimAt(page: Page, [x, y, z]: number[]): Promise<void> {
   await page.evaluate(([a, b]) => game.view(a!, b!), [yaw, pitch]);
 }
 
+const TURN = 0.09; // rad per frame, about a human mouse turn; keeps the videos honest
+
 /**
  * Walks toward (x, z) until `done` says stop. Two physics steps per rendered frame, so the
- * recorded video plays at roughly real speed.
+ * recorded video plays at roughly real speed. Turns at a human rate and only walks once
+ * roughly facing the target.
  */
 async function walk(
   page: Page,
@@ -53,15 +58,17 @@ async function walk(
   for (let n = 0; n < maxSteps; n += 2) {
     const s = await state(page);
     if (done(s)) return s;
-    const yaw = Math.atan2(-(x - s.pos[0]!), -(z - s.pos[2]!));
+    const want = Math.atan2(-(x - s.pos[0]!), -(z - s.pos[2]!));
+    const diff = Math.atan2(Math.sin(want - s.yaw), Math.cos(want - s.yaw));
+    const yaw = s.yaw + Math.max(-TURN, Math.min(TURN, diff));
     await page.evaluate(
-      (a) =>
+      ([a, f]) =>
         new Promise<void>((r) => {
-          game.view(a, 0);
-          game.sim(2, { forward: 1 });
+          game.view(a!, 0);
+          game.sim(2, { forward: f });
           requestAnimationFrame(() => r());
         }),
-      yaw,
+      [yaw, Math.abs(diff) < 0.6 ? 1 : 0],
     );
   }
   throw new Error(`walk to ${x},${z} did not finish: ${JSON.stringify(await state(page))}`);
