@@ -8,6 +8,9 @@ type State = {
   holding: boolean;
   doorOpen: boolean;
   complete: boolean;
+  portals: (number[] | null)[];
+  shots: number;
+  bursts: number;
 };
 type Game = {
   sim(steps: number, input?: { forward?: number; right?: number; jump?: boolean }): void;
@@ -74,23 +77,71 @@ async function walk(
   throw new Error(`walk to ${x},${z} did not finish: ${JSON.stringify(await state(page))}`);
 }
 
+/** Fires portal `i` at `spot` and lets the shot fly until it lands; returns fire()'s verdict. */
+async function shoot(page: Page, i: number, spot: number[]): Promise<boolean> {
+  await aimAt(page, spot);
+  const ok = await page.evaluate((n) => game.fire(n), i);
+  for (let n = 0; n < 60 && (await state(page)).shots > 0; n++)
+    await page.evaluate(
+      () => new Promise<void>((r) => (game.sim(2), requestAnimationFrame(() => r()))),
+    );
+  await page.evaluate(() => game.sim(30)); // past the opening animation
+  return ok;
+}
+
 async function placeBoth(page: Page): Promise<void> {
-  await aimAt(page, BLUE_SPOT);
-  expect(await page.evaluate(() => game.fire(0))).toBe(true);
-  await aimAt(page, ORANGE_SPOT);
-  expect(await page.evaluate(() => game.fire(1))).toBe(true);
+  expect(await shoot(page, 0, BLUE_SPOT)).toBe(true);
+  expect(await shoot(page, 1, ORANGE_SPOT)).toBe(true);
 }
 
 test("one portal alone is a solid wall", async ({ page }) => {
   const errors = await start(page);
-  await aimAt(page, BLUE_SPOT);
-  expect(await page.evaluate(() => game.fire(0))).toBe(true);
+  expect(await shoot(page, 0, BLUE_SPOT)).toBe(true);
   await page.screenshot({ path: "test-results/0-unpaired.png" });
   // push into it for 3 s: we stay in the room
   await walk(page, -2, -9, () => false, 360).catch(() => {});
   const s = await state(page);
   expect(s.pos[2]).toBeGreaterThan(-8);
   expect(s.pos[1]).toBeLessThan(2);
+  expect(errors).toEqual([]);
+});
+
+test("a shot flies, then the portal opens where it lands", async ({ page }) => {
+  const errors = await start(page);
+  await aimAt(page, BLUE_SPOT);
+  expect(await page.evaluate(() => game.fire(0))).toBe(true);
+  await page.evaluate(() => game.sim(6)); // 50 ms: still in the air
+  let s = await state(page);
+  expect(s.shots).toBe(1);
+  expect(s.portals[0]).toBeNull();
+  await page.screenshot({ path: "test-results/0-shot-flying.png" });
+  await page.evaluate(() => game.sim(60));
+  s = await state(page);
+  expect(s.shots).toBe(0);
+  expect(s.portals[0]![2]).toBeCloseTo(-8);
+  expect(errors).toEqual([]);
+});
+
+test("a shot onto the other portal opens beside it", async ({ page }) => {
+  const errors = await start(page);
+  expect(await shoot(page, 0, BLUE_SPOT)).toBe(true);
+  expect(await shoot(page, 1, BLUE_SPOT)).toBe(true);
+  const [b, o] = (await state(page)).portals as number[][];
+  expect(Math.abs(o![0]! - b![0]!)).toBeGreaterThanOrEqual(1.2); // side by side, not on top
+  expect(o![2]).toBeCloseTo(-8);
+  await page.screenshot({ path: "test-results/0-bumped.png" });
+  expect(errors).toEqual([]);
+});
+
+test("a shot at a surface that takes no portal fizzles", async ({ page }) => {
+  const errors = await start(page);
+  await aimAt(page, [-4, 0, 2]); // grey floor tile
+  await page.evaluate(() => game.sim(60)); // a still second for the video
+  expect(await shoot(page, 0, [-2, 0, 2])).toBe(false);
+  const s = await state(page);
+  expect(s.portals[0]).toBeNull();
+  expect(s.bursts).toBe(1);
+  await page.screenshot({ path: "test-results/0-fizzle.png" });
   expect(errors).toEqual([]);
 });
 

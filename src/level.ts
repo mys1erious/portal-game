@@ -19,11 +19,12 @@ const box = (
 });
 
 // Level 1, "Ledge": the cube sits on a 4 m ledge you cannot jump to. Portal up, bring it
-// down to the button, the door opens, walk out. Room is 16 x 16 x 8, light panels take portals.
+// down to the button, the door opens, walk out. Room is 16 x 16 x 8, light panels take portals,
+// grey ones (some walls, half the floor, ceiling, ledge) don't.
 const floor: Box[] = [];
 for (const x of [-6, -2, 2, 6])
   for (const z of [-6, -2, 2, 6])
-    floor.push(box(x, -0.25, z, 4, 0.5, 4, (x === -2 && z === 2) || (x === 2 && z === 6)));
+    floor.push(box(x, -0.25, z, 4, 0.5, 4, !(x === 6 && z === -6) && (x + z) % 8 !== 0));
 
 export const LEVEL = {
   spawn: new THREE.Vector3(0, 1, 5),
@@ -35,24 +36,24 @@ export const LEVEL = {
     ...floor,
     box(0, 8.25, 0, 17, 0.5, 17), // ceiling
     // north wall (z = -8)
-    box(-6, 4, -8.25, 4, 8, 0.5),
+    box(-6, 4, -8.25, 4, 8, 0.5, true),
     box(-2, 4, -8.25, 4, 8, 0.5, true),
     box(2, 4, -8.25, 4, 8, 0.5),
     box(6, 2, -8.25, 4, 4, 0.5),
     box(6, 6, -8.25, 4, 4, 0.5, true), // above the ledge
     // south wall (z = 8)
-    box(-6, 4, 8.25, 4, 8, 0.5),
-    box(-2, 4, 8.25, 4, 8, 0.5),
+    box(-6, 4, 8.25, 4, 8, 0.5, true),
+    box(-2, 4, 8.25, 4, 8, 0.5, true),
     box(2, 4, 8.25, 4, 8, 0.5, true),
     box(6, 4, 8.25, 4, 8, 0.5),
     // east wall (x = 8)
     box(8.25, 4, -6.25, 0.5, 8, 4.5),
     box(8.25, 4, -2, 0.5, 8, 4, true),
     box(8.25, 4, 2, 0.5, 8, 4),
-    box(8.25, 4, 6.25, 0.5, 8, 4.5),
+    box(8.25, 4, 6.25, 0.5, 8, 4.5, true),
     // west wall (x = -8) with the door opening at z = -1..1, y = 0..3
-    box(-8.25, 4, -4.75, 0.5, 8, 7.5),
-    box(-8.25, 4, 4.75, 0.5, 8, 7.5),
+    box(-8.25, 4, -4.75, 0.5, 8, 7.5, true),
+    box(-8.25, 4, 4.75, 0.5, 8, 7.5, true),
     box(-8.25, 5.5, 0, 0.5, 5, 2),
     box(6, 2, -6, 4, 4, 4), // the ledge
     // exit corridor
