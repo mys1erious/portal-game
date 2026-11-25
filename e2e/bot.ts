@@ -20,12 +20,20 @@ export type State = {
   shots: number;
   bursts: number;
   reticle: boolean[];
+  cubes: number[][];
+  turrets: boolean[];
+  health: number;
+  crouching: boolean;
+  buttons: boolean[];
+  platforms: number[][];
 };
+export type Input = { forward?: number; right?: number; jump?: boolean; crouch?: boolean };
 type Game = {
-  sim(steps: number, input?: { forward?: number; right?: number; jump?: boolean }): void;
+  sim(steps: number, input?: Input): void;
   view(yaw: number, pitch: number): void;
   placeEye(x: number, y: number, z: number): void;
   placeCube(x: number, y: number, z: number): void;
+  placeProp(i: number, x: number, y: number, z: number): void;
   fire(i: number): boolean;
   use(): void;
   state(): State;
@@ -52,13 +60,20 @@ export async function aimAt(page: Page, [x, y, z]: number[]): Promise<void> {
   await page.evaluate(([a, b]) => game.view(a!, b!), [yaw, pitch]);
 }
 
+/** Physics steps per rendered frame: 2 plays at about real speed on video; long levels use more. */
+let per = 2;
+export const stepsPerFrame = (n: number) => {
+  per = n;
+};
+
 /** Runs the sim two steps per rendered frame (about real time on video) until `done`. */
 export async function play(page: Page, done: (s: State) => boolean, maxSteps = 1200) {
-  for (let n = 0; n < maxSteps; n += 2) {
+  for (let n = 0; n < maxSteps; n += per) {
     const s = await state(page);
     if (done(s)) return s;
     await page.evaluate(
-      () => new Promise<void>((r) => (game.sim(2), requestAnimationFrame(() => r()))),
+      (k) => new Promise<void>((r) => (game.sim(k), requestAnimationFrame(() => r()))),
+      per,
     );
   }
   throw new Error(`play did not finish: ${JSON.stringify(await state(page))}`);
@@ -77,21 +92,23 @@ export async function walk(
   z: number,
   done: (s: State) => boolean,
   maxSteps = 2400,
+  extra: Input = {},
 ) {
-  for (let n = 0; n < maxSteps; n += 2) {
+  for (let n = 0; n < maxSteps; n += per) {
     const s = await state(page);
     if (done(s)) return s;
     const want = Math.atan2(-(x - s.pos[0]!), -(z - s.pos[2]!));
     const diff = Math.atan2(Math.sin(want - s.yaw), Math.cos(want - s.yaw));
-    const yaw = s.yaw + Math.max(-TURN, Math.min(TURN, diff));
+    const turn = (TURN * per) / 2;
+    const yaw = s.yaw + Math.max(-turn, Math.min(turn, diff));
     await page.evaluate(
-      ([a, f]) =>
+      ([a, f, x, k]) =>
         new Promise<void>((r) => {
-          game.view(a!, 0);
-          game.sim(2, { forward: f });
+          game.view(a as number, 0);
+          game.sim(k as number, { ...(x as Input), forward: f as number });
           requestAnimationFrame(() => r());
         }),
-      [yaw, Math.abs(diff) < 0.6 ? 1 : 0],
+      [yaw, Math.abs(diff) < 0.6 ? 1 : 0, extra, per] as const,
     );
   }
   throw new Error(`walk to ${x},${z} did not finish: ${JSON.stringify(await state(page))}`);

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { LEVELS, boxMesh, buildLevel, inside, type Box } from "./level";
-import { EYE, Player, type Input } from "./player";
+import { EYE, Player, RADIUS, type Input } from "./player";
 import { BODY_LAYER, loadBody, type Body } from "./body";
 import {
   makeButton,
@@ -241,6 +241,29 @@ function passThrough(pos: THREE.Vector3, vel?: THREE.Vector3): Set<number> {
   return out;
 }
 
+/**
+ * Portal funnelling (Valve: sv_player_funnel_into_portals / sv_props_funnel_into_portals, on by
+ * default): something falling fast onto a floor portal is steered so it reaches the centre
+ * instead of catching the rim. shortcut: our own steering rule within 2 m of the centre;
+ * Valve's exact rule (height threshold, "gimme" dot) isn't documented in detail.
+ */
+function funnel(pos: THREE.Vector3, vel: THREE.Vector3): void {
+  if (vel.y > -3) return;
+  for (const [p] of pairs()) {
+    const f = p.frame!;
+    if (f.normal.y < 0.7) continue;
+    const height = pos.y - f.center.y;
+    const off = new THREE.Vector3(f.center.x - pos.x, 0, f.center.z - pos.z);
+    if (height < 0.2 || height > 12 || off.length() > 2) continue;
+    // only when falling more down than sideways: a fling passing over it is left alone
+    if (Math.hypot(vel.x, vel.z) > -vel.y) continue;
+    const t = height / -vel.y; // time until it reaches the floor
+    vel.x = off.x / t;
+    vel.z = off.z / t;
+    return;
+  }
+}
+
 /** Teleports if the move prev -> now went in through a portal; returns the pair matrix used. */
 function travel(prev: THREE.Vector3, now: THREE.Vector3): { m: THREE.Matrix4; to: Frame } | null {
   for (const [from, to] of pairs()) {
@@ -438,7 +461,7 @@ function addProp(kind: Prop["kind"], at: THREE.Vector3, yaw = 0): Prop {
   const shape =
     kind === "cube"
       ? RAPIER.ColliderDesc.cuboid(0.25, 0.25, 0.25)
-      : RAPIER.ColliderDesc.cuboid(0.17, 0.55, 0.17).setTranslation(0, 0.05, 0);
+      : RAPIER.ColliderDesc.cuboid(0.17, 0.55, 0.17).setTranslation(0, 0.05, 0).setDensity(0.5); // light: tips easily
   const collider = world.createCollider(
     shape.setActiveHooks(RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS),
     body,
@@ -471,6 +494,9 @@ for (const t of L.turrets ?? []) addProp("turret", t.p, t.yaw);
 const cubes = props.filter((p) => p.kind === "cube");
 
 let held: Prop | null = null;
+let heldLag = 0; // seconds the held prop has been out of reach
+// rapier.js only runs physics hooks from step() when it is also given an event queue
+const events = new RAPIER.EventQueue(false);
 const hooks: RAPIER.PhysicsHooks = {
   filterContactPair: (c1, c2) =>
     propOf.get(c1)?.ignore.has(c2) || propOf.get(c2)?.ignore.has(c1)
@@ -541,11 +567,12 @@ function carry(p: Prop, at: THREE.Vector3): void {
     if (image.distanceTo(at) < best.distanceTo(at)) best = image;
   }
   const pull = best.sub(at);
-  if (pull.length() > 3) held = null; // left behind
-  else {
-    p.body.setLinvel(pull.multiplyScalar(12).clampLength(0, 15), true);
-    p.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
-  }
+  // stuck out of reach (behind a wall, or you went through a portal without it) for half a
+  // second: let go. A quick turn only swings it.
+  heldLag = pull.length() > 3 ? heldLag + STEP : 0;
+  if (heldLag > 0.5) held = null;
+  p.body.setLinvel(pull.multiplyScalar(12).clampLength(0, 30), true);
+  p.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
 }
 
 function use(): void {
@@ -640,6 +667,19 @@ function stepTurrets(h: number): void {
     const t = p.turret;
     if (!t || p.gone || t.dead) continue;
     const { eye, fwd, up } = turretEye(p);
+    // A cube falling onto it tips it over, away from where it hit. shortcut: an assist so a
+    // dropped cube reliably topples it (as in Portal); pure physics often bounced off the top.
+    const at = vec(p.body.translation());
+    for (const c of cubes) {
+      const d = vec(c.body.translation()).sub(at);
+      if (c === held || c.body.linvel().y > -3 || d.y < 0.3 || d.y > 1.2) continue;
+      if (Math.hypot(d.x, d.z) > 0.45) continue;
+      const away = new THREE.Vector3(-d.x, 0, -d.z).normalize();
+      if (away.lengthSq() === 0) away.set(1, 0, 0);
+      const axis = new THREE.Vector3(0, 1, 0).cross(away); // spin that tips the top along `away`
+      p.body.setAngvel(axis.multiplyScalar(6), true);
+      p.body.setLinvel(away.multiplyScalar(1.5), true);
+    }
     if (up.y < 0.5) {
       t.dead = true; // tipped over: shuts down
       t.set("off");
@@ -695,7 +735,7 @@ function drawTurrets(): void {
 }
 
 // --- moving platforms: kinematic, carry whoever stands on them ---------------------------------
-// shortcut: 2 m/s with a 1 s pause at each end, tuned by eye.
+// shortcut: 2 m/s with a 1.5 s pause at each end, tuned by eye.
 const PLATFORM_SPEED = 2;
 const platforms = (L.platforms ?? []).map((d) => {
   const body = world.createRigidBody(
@@ -718,7 +758,7 @@ function stepPlatforms(h: number): void {
       pl.t = THREE.MathUtils.clamp(pl.t + (pl.dir * PLATFORM_SPEED * h) / len, 0, 1);
       if (pl.t === 0 || pl.t === 1) {
         pl.dir = -pl.dir;
-        pl.wait = 1;
+        pl.wait = 1.5;
       }
     }
     pl.pos.lerpVectors(pl.d.a, pl.d.b, pl.t);
@@ -765,7 +805,7 @@ const catcherHandle = (() => {
   if (!L.catcher) return -1;
   // shortcut: the catcher faces the room centre along x; place it by its box
   const c = L.catcher;
-  catcher.group.position.set(c.p[0] + c.s[0] / 2 - 0.1, c.p[1], c.p[2]);
+  catcher.group.position.set(c.p[0] + Math.sign(c.p[0]) * (c.s[0] / 2 - 0.1), c.p[1], c.p[2]);
   catcher.group.rotation.z = (Math.PI / 2) * Math.sign(c.p[0]);
   scene.add(catcher.group);
   const h = L.catcher.s.map((s) => s / 2) as [number, number, number];
@@ -859,10 +899,11 @@ function stepPellet(h: number): void {
       pellet.life = PELLET_LIFE; // going through a portal renews it
     }
   }
-  // touching the capsule (a segment 0.5 above and below its center, radius 0.3) kills
+  // touching the capsule (a vertical segment, radius 0.3) kills; crouching ducks under it
   const c = player.position;
-  const y = THREE.MathUtils.clamp(pellet.pos.y, c.y - 0.5, c.y + 0.5);
-  if (pellet.pos.distanceTo(new THREE.Vector3(c.x, y, c.z)) < PELLET_R + 0.3) {
+  const half = player.feet - RADIUS;
+  const y = THREE.MathUtils.clamp(pellet.pos.y, c.y - half, c.y + half);
+  if (pellet.pos.distanceTo(new THREE.Vector3(c.x, y, c.z)) < PELLET_R + RADIUS) {
     popPellet(1);
     die();
   }
@@ -908,6 +949,7 @@ function step(): void {
 
   const prev = player.position;
   const walls = passThrough(prev, player.vel);
+  funnel(player.position, player.vel);
   const fall = player.vel.y;
   const wasGrounded = player.grounded;
   player.step(
@@ -966,8 +1008,16 @@ function step(): void {
   }
 
   const before = props.map((p) => vec(p.body.translation()));
-  for (const p of props) p.ignore = passThrough(before[props.indexOf(p)]!, vec(p.body.linvel()));
-  world.step(undefined, hooks);
+  for (const p of props) {
+    if (held !== p && !p.gone) {
+      const v = vec(p.body.linvel());
+      funnel(before[props.indexOf(p)]!, v);
+      p.body.setLinvel(v, true);
+    }
+    p.ignore = passThrough(before[props.indexOf(p)]!, vec(p.body.linvel()));
+  }
+  world.step(events, hooks);
+  events.clear();
   travelProps(before);
 
   stepPellet(STEP);
