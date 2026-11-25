@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { LEVEL, boxMesh, buildLevel } from "./level";
-import { Player, type Input } from "./player";
+import { EYE, Player, type Input } from "./player";
 import {
   PORTAL_H,
   PORTAL_W,
@@ -394,9 +394,14 @@ Object.assign(window, {
       player.yaw = yaw;
       player.pitch = pitch;
     },
+    /** Puts the eye at (x, y, z): for comparing a portal's view with the real one. */
+    placeEye(x: number, y: number, z: number) {
+      player.position = new THREE.Vector3(x, y - EYE, z);
+    },
     fire: firePortal,
     use,
     state: () => ({
+      yaw: player.yaw,
       pos: player.position.toArray(),
       eye: player.eye.toArray(),
       cube: vec(cubeBody.translation()).toArray(),
