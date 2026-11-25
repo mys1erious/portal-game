@@ -1,8 +1,10 @@
 import { Matrix3, Matrix4, Vector3 } from "three";
 
-export const PORTAL_W = 1.2;
-export const PORTAL_H = 2;
-const MARGIN = 0.08; // keep the rim off the panel edge
+// Portal's prop_portal is 64 x 108 units next to a 72-unit player: 1.5x player height.
+// Our player is 1.6 m tall, so 1.42 x 2.4 m.
+export const PORTAL_W = 1.42;
+export const PORTAL_H = 2.4;
+export const MARGIN = 0.08; // keep the rim off the panel edge
 
 /** A portal's place on a surface: right/up span it, normal points out of the wall. */
 export type Frame = {
@@ -30,6 +32,22 @@ export function pairMatrix(from: Frame, to: Frame, out = new Matrix4()): Matrix4
 export function teleport(m: Matrix4, pos: Vector3, vel: Vector3): void {
   pos.applyMatrix4(m);
   vel.applyMatrix3(new Matrix3().setFromMatrix4(m));
+}
+
+/**
+ * Moves `pos` (world) so a body of half-height `halfY` and radius `r` fits inside the opening
+ * of `to`. A body coming out low or to one side would otherwise overlap the solid rim and
+ * stop dead. shortcut: our own rule; how Portal fits bodies to portals is not documented.
+ */
+export function fitInOpening(to: Frame, pos: Vector3, halfY: number, r: number): void {
+  const local = pos.clone().applyMatrix4(to.inverse);
+  const reach = (axis: Vector3) => Math.abs(axis.y) * halfY + (1 - Math.abs(axis.y)) * r;
+  const room = (size: number, axis: Vector3) => Math.max(0, size / 2 - reach(axis) - 0.02);
+  const u = room(PORTAL_W, to.right);
+  const v = room(PORTAL_H, to.up);
+  local.x = Math.min(u, Math.max(-u, local.x));
+  local.y = Math.min(v, Math.max(-v, local.y));
+  pos.copy(local.applyMatrix4(to.matrix));
 }
 
 export function inAperture(local: Vector3): boolean {

@@ -1,6 +1,17 @@
 import { describe, expect, test } from "vitest";
 import { Vector3 } from "three";
-import { crossed, engaged, pairMatrix, placePortal, teleport, type Frame } from "./portal";
+import {
+  MARGIN,
+  PORTAL_H,
+  PORTAL_W,
+  crossed,
+  engaged,
+  fitInOpening,
+  pairMatrix,
+  placePortal,
+  teleport,
+  type Frame,
+} from "./portal";
 
 // One portal on every kind of surface: 4 walls, floor, ceiling.
 const box = { center: new Vector3(0, 0, 0), half: new Vector3(4, 4, 4) };
@@ -48,8 +59,8 @@ describe("placePortal", () => {
 
   test("clamps a hit near the edge so the portal fits on the panel", () => {
     const f = placePortal(new Vector3(1.9, 0.1, -8), n, wall.c, wall.h, view, null)!;
-    expect(f.center.x).toBeCloseTo(2 - 0.6 - 0.08);
-    expect(f.center.y).toBeCloseTo(1 + 0.08);
+    expect(f.center.x).toBeCloseTo(2 - PORTAL_W / 2 - MARGIN);
+    expect(f.center.y).toBeCloseTo(PORTAL_H / 2 + MARGIN);
     expect(f.center.z).toBeCloseTo(-8);
     expect(f.up.y).toBe(1);
   });
@@ -62,16 +73,17 @@ describe("placePortal", () => {
   test("a shot onto the other portal bumps to its nearest free side", () => {
     const a = placePortal(new Vector3(-1, 4, -8), n, wall.c, wall.h, view, null)!;
     const b = placePortal(new Vector3(0, 4.5, -8), n, wall.c, wall.h, view, a)!;
-    expect(b.center.x).toBeCloseTo(-1 + 1.2, 2); // pushed right, just clear of a
+    expect(b.center.x).toBeCloseTo(-1 + PORTAL_W, 2); // pushed right, just clear of a
     expect(b.center.y).toBeCloseTo(4.5);
     // dead centre on a: still lands beside it, never on top
     const c = placePortal(new Vector3(-1, 4, -8), n, wall.c, wall.h, view, a)!;
-    expect(Math.abs(c.center.x - a.center.x) >= 1.2 || Math.abs(c.center.y - 4) >= 2).toBe(true);
-    expect(placePortal(new Vector3(0.3, 4, -8), n, wall.c, wall.h, view, a)!.center.x).toBe(0.3);
+    const apart = (k: "x" | "y", d: number) => Math.abs(c.center[k] - a.center[k]) >= d - 1e-9;
+    expect(apart("x", PORTAL_W) || apart("y", PORTAL_H)).toBe(true);
+    expect(placePortal(new Vector3(0.5, 4, -8), n, wall.c, wall.h, view, a)!.center.x).toBe(0.5);
   });
 
   test("fails only when no side of the other portal fits on the panel", () => {
-    const tight = new Vector3(1.25, 1.2, 0.25); // 2.5 x 2.4 panel: room for one portal
+    const tight = new Vector3(1.4, 1.4, 0.25); // 2.8 x 2.8 panel: room for one portal
     const a = placePortal(new Vector3(-1, 4, -8), n, wall.c, tight, view, null)!;
     expect(placePortal(new Vector3(0.5, 4, -8), n, wall.c, tight, view, a)).toBeNull();
   });
@@ -93,14 +105,34 @@ describe("crossing", () => {
   test("only through the opening, front to back", () => {
     expect(crossed(new Vector3(0, 0, 0.1), new Vector3(0, 0, -0.1))).toBe(true);
     expect(crossed(new Vector3(0, 0, -0.1), new Vector3(0, 0, 0.1))).toBe(false);
-    expect(crossed(new Vector3(0.7, 0, 0.1), new Vector3(0.7, 0, -0.1))).toBe(false);
+    expect(crossed(new Vector3(0.8, 0, 0.1), new Vector3(0.8, 0, -0.1))).toBe(false);
     // fast diagonal move: inside at the plane even though the end point is outside
-    expect(crossed(new Vector3(0, 0, 0.5), new Vector3(1, 0, -0.5))).toBe(true);
+    expect(crossed(new Vector3(0, 0, 0.5), new Vector3(1.2, 0, -0.5))).toBe(true);
   });
 
   test("engaged near the mouth only", () => {
     expect(engaged(new Vector3(0, 0, 0.5))).toBe(true);
     expect(engaged(new Vector3(0, 0, 1.5))).toBe(false);
-    expect(engaged(new Vector3(0, 1.2, 0.5))).toBe(false);
+    expect(engaged(new Vector3(0, 1.3, 0.5))).toBe(false);
+  });
+});
+
+describe("fitInOpening", () => {
+  const wall = frames.find(([n]) => n === "+x")![1];
+  const floor = frames.find(([n]) => n === "floor")![1];
+
+  test("a standing body coming out low on a wall portal is lifted clear of the rim", () => {
+    const pos = wall.center.clone().add(new Vector3(0.1, -0.6, 0.3));
+    fitInOpening(wall, pos, 0.8, 0.3);
+    expect(pos.y - 0.8).toBeGreaterThan(wall.center.y - PORTAL_H / 2); // feet above the sill
+    expect(pos.x).toBeCloseTo(wall.center.x + 0.1); // distance out of the wall kept
+    expect(pos.z).toBeCloseTo(wall.center.z + 0.3); // sideways is within room: kept
+  });
+
+  test("a body already inside the opening is not moved", () => {
+    const pos = floor.center.clone().add(new Vector3(0.2, 0.5, -0.3));
+    const before = pos.clone();
+    fitInOpening(floor, pos, 0.8, 0.3);
+    expect(pos.distanceTo(before)).toBeLessThan(1e-9);
   });
 });
