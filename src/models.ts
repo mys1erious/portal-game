@@ -262,3 +262,50 @@ export function makeElevator(r: number): { group: THREE.Group; close(k: number):
   close(0);
   return { group: g, close };
 }
+
+/**
+ * Sentry of our own design: three dark legs, a white drum with a dark visor and a red lens,
+ * facing local +z. 1.1 m tall and narrow, so a dropped cube or a toss tips it over. `set`
+ * shows its state: lens bright while it sees you, dark once it is knocked over.
+ */
+export function makeTurret(): {
+  group: THREE.Group;
+  shell: THREE.MeshStandardMaterial;
+  set: (state: "idle" | "alert" | "off") => void;
+} {
+  const g = new THREE.Group();
+  const shell = white.clone();
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2 + Math.PI / 6;
+    const leg = mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.62, 8), dark);
+    leg.position.set(Math.sin(a) * 0.12, -0.27, Math.cos(a) * 0.12);
+    leg.rotation.set(Math.cos(a) * 0.35, 0, -Math.sin(a) * 0.35);
+    g.add(leg);
+  }
+  g.add(mesh(new THREE.CylinderGeometry(0.17, 0.19, 0.5, 24), shell, 0, 0.22, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.14, 0.17, 0.06, 24), dark, 0, 0.5, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.22, 0.09, 0.06), dark, 0, 0.3, 0.17)); // visor
+  const lens = glow(0xff2a1a);
+  g.add(mesh(new THREE.CircleGeometry(0.03, 16), lens, 0, 0.3, 0.201));
+  g.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.2, 6), dark, 0.08, 0.62, 0)); // antenna
+  return {
+    group: g,
+    shell,
+    set: (s) => lens.color.set(s === "alert" ? 0xff2a1a : s === "idle" ? 0x8a1a10 : 0x1a1a1a),
+  };
+}
+
+/** Cube dropper: a white tube with a lit ring that hangs over where its cube drops in. */
+export function makeDropper(): THREE.Group {
+  const g = new THREE.Group();
+  const tube = white.clone();
+  tube.side = THREE.DoubleSide;
+  g.add(mesh(new THREE.CylinderGeometry(0.45, 0.45, 1, 24, 1, true), tube, 0, 0.5, 0));
+  g.add(mesh(new THREE.TorusGeometry(0.46, 0.04, 8, 32), dark, 0, 0, 0).rotateX(Math.PI / 2));
+  g.add(
+    mesh(new THREE.TorusGeometry(0.4, 0.015, 8, 32), glow(0x8fd3ff), 0, 0.03, 0).rotateX(
+      Math.PI / 2,
+    ),
+  );
+  return g;
+}

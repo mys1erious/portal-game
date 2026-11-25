@@ -71,6 +71,14 @@
         opacity: 0;
         pointer-events: none;
       }
+      /* turret damage: red edges that fade as health comes back */
+      #hurt {
+        position: fixed;
+        inset: 0;
+        opacity: 0;
+        pointer-events: none;
+        background: radial-gradient(ellipse at center, transparent 45%, #c00 100%);
+      }
       #flash.on {
         animation: flash 0.8s ease-out;
       }
@@ -114,6 +122,7 @@
     </svg>
     <div id="flash"></div>
     <div id="fade"></div>
+    <div id="hurt"></div>
     <div id="hud"><div id="msg"></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -55,9 +55,12 @@ export type Level = {
   yaw: number;
   boxes: Box[];
   exit: Box; // reach this volume to finish
-  cube?: THREE.Vector3; // weighted cube: where it drops in (again, after a grill)
-  button?: THREE.Vector3; // floor button: holds the door open while pressed
+  cubes?: THREE.Vector3[]; // weighted cubes: where each drops in (again, from a dropper, if lost)
+  buttons?: THREE.Vector3[]; // floor buttons: the door is open while all are pressed
   door?: Box; // rises out of the way while open
+  turrets?: { p: THREE.Vector3; yaw: number }[]; // sentries, standing; yaw 0 faces +z
+  /** Moving platforms (metal: no portals) going a <-> b; "caught" ones wait for the pellet. */
+  platforms?: { s: [number, number, number]; a: THREE.Vector3; b: THREE.Vector3; on?: "caught" }[];
   grills?: Box[]; // emancipation grills
   gooY?: number; // fall below this and you die
   launcher?: { p: THREE.Vector3; dir: THREE.Vector3 }; // energy pellet launcher
@@ -76,8 +79,8 @@ const ledge: Level = (() => {
     hint: "Get the cube onto the button",
     spawn: new THREE.Vector3(0, 1, 5),
     yaw: 0,
-    cube: new THREE.Vector3(7.2, 4.4, -5), // front corner of the ledge, clear of where you land
-    button: new THREE.Vector3(-4, 0, -2),
+    cubes: [new THREE.Vector3(7.2, 4.4, -5)], // front corner of the ledge, clear of where you land
+    buttons: [new THREE.Vector3(-4, 0, -2)],
     door: box(-8.25, 1.5, 0, 0.5, 3, 2),
     grills: [box(-10, 1.5, 0, 0.1, 3, 2)],
     exit: box(-13.5, 1.5, 0, 2, 3, 2),
