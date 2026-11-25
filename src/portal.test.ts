@@ -59,10 +59,21 @@ describe("placePortal", () => {
     expect(placePortal(new Vector3(0, 4, -8), n, wall.c, small, view, null)).toBeNull();
   });
 
-  test("rejects overlap with the other portal, allows it once far enough", () => {
+  test("a shot onto the other portal bumps to its nearest free side", () => {
     const a = placePortal(new Vector3(-1, 4, -8), n, wall.c, wall.h, view, null)!;
-    expect(placePortal(new Vector3(0, 4.5, -8), n, wall.c, wall.h, view, a)).toBeNull();
-    expect(placePortal(new Vector3(0.3, 4, -8), n, wall.c, wall.h, view, a)).not.toBeNull();
+    const b = placePortal(new Vector3(0, 4.5, -8), n, wall.c, wall.h, view, a)!;
+    expect(b.center.x).toBeCloseTo(-1 + 1.2, 2); // pushed right, just clear of a
+    expect(b.center.y).toBeCloseTo(4.5);
+    // dead centre on a: still lands beside it, never on top
+    const c = placePortal(new Vector3(-1, 4, -8), n, wall.c, wall.h, view, a)!;
+    expect(Math.abs(c.center.x - a.center.x) >= 1.2 || Math.abs(c.center.y - 4) >= 2).toBe(true);
+    expect(placePortal(new Vector3(0.3, 4, -8), n, wall.c, wall.h, view, a)!.center.x).toBe(0.3);
+  });
+
+  test("fails only when no side of the other portal fits on the panel", () => {
+    const tight = new Vector3(1.25, 1.2, 0.25); // 2.5 x 2.4 panel: room for one portal
+    const a = placePortal(new Vector3(-1, 4, -8), n, wall.c, tight, view, null)!;
+    expect(placePortal(new Vector3(0.5, 4, -8), n, wall.c, tight, view, a)).toBeNull();
   });
 
   test("floor portal's top points where the player looks", () => {

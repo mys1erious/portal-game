@@ -106,21 +106,40 @@ export function placePortal(
 
   const face = boxCenter.clone().addScaledVector(n, extent(boxHalf, n));
   const d = hit.clone().sub(face);
-  const u = Math.min(limU, Math.max(-limU, d.dot(right)));
-  const v = Math.min(limV, Math.max(-limV, d.dot(up)));
-  const center = face.addScaledVector(right, u).addScaledVector(up, v);
+  const clampU = (u: number) => Math.min(limU, Math.max(-limU, u));
+  const clampV = (v: number) => Math.min(limV, Math.max(-limV, v));
+  const u = clampU(d.dot(right));
+  const v = clampV(d.dot(up));
+  const at = (u: number, v: number) =>
+    face.clone().addScaledVector(right, u).addScaledVector(up, v);
 
-  if (other && overlaps(center, right, up, n, other)) return null;
-  return makeFrame(center, right, up, n);
+  if (!other || !overlaps(at(u, v), right, up, n, other)) return makeFrame(at(u, v), right, up, n);
+  // Like Portal: bump to the nearest side of the other portal that still fits on the panel.
+  const o = other.center.clone().sub(face);
+  const ou = o.dot(right);
+  const ov = o.dot(up);
+  const gapU = PORTAL_W / 2 + reach(other, right) + 1e-3;
+  const gapV = PORTAL_H / 2 + reach(other, up) + 1e-3;
+  const best = [
+    [clampU(ou - gapU), v],
+    [clampU(ou + gapU), v],
+    [u, clampV(ov - gapV)],
+    [u, clampV(ov + gapV)],
+  ]
+    .filter(([a, b]) => !overlaps(at(a!, b!), right, up, n, other))
+    .sort((p, q) => Math.hypot(p[0]! - u, p[1]! - v) - Math.hypot(q[0]! - u, q[1]! - v))[0];
+  return best ? makeFrame(at(best[0]!, best[1]!), right, up, n) : null;
 }
+
+/** How far portal `o` reaches along a unit axis in its plane. */
+const reach = (o: Frame, axis: Vector3) =>
+  (Math.abs(o.right.dot(axis)) * PORTAL_W) / 2 + (Math.abs(o.up.dot(axis)) * PORTAL_H) / 2;
 
 function overlaps(center: Vector3, right: Vector3, up: Vector3, n: Vector3, o: Frame): boolean {
   const d = o.center.clone().sub(center);
   if (o.normal.dot(n) < 0.99 || Math.abs(d.dot(n)) > 1e-3) return false;
-  const reach = (axis: Vector3) =>
-    (Math.abs(o.right.dot(axis)) * PORTAL_W) / 2 + (Math.abs(o.up.dot(axis)) * PORTAL_H) / 2;
   return (
-    Math.abs(d.dot(right)) < PORTAL_W / 2 + reach(right) &&
-    Math.abs(d.dot(up)) < PORTAL_H / 2 + reach(up)
+    Math.abs(d.dot(right)) < PORTAL_W / 2 + reach(o, right) &&
+    Math.abs(d.dot(up)) < PORTAL_H / 2 + reach(o, up)
   );
 }

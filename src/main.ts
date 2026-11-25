@@ -54,9 +54,11 @@ type Portal = {
   rim: RAPIER.Collider[];
   mesh: THREE.Mesh;
   rt: THREE.WebGLRenderTarget;
+  age: number; // seconds since it opened, drives the opening animation
 };
 const rimHandles = new Set<number>();
-const portals: Portal[] = [0x2f8cff, 0xff8a1f].map((color) => {
+const COLORS = [0x2f8cff, 0xff8a1f];
+const portals: Portal[] = COLORS.map((color) => {
   const rt = new THREE.WebGLRenderTarget(size.x, size.y);
   const mesh = new THREE.Mesh(
     portalGeo,
@@ -86,10 +88,48 @@ const portals: Portal[] = [0x2f8cff, 0xff8a1f].map((color) => {
   );
   mesh.visible = false;
   scene.add(mesh);
-  return { frame: null, host: -1, rim: [], mesh, rt };
+  return { frame: null, host: -1, rim: [], mesh, rt, age: 0 };
 });
 
+// --- portal gun: the shot flies, the portal opens where it lands (Portal 1 behaviour) ----
+// shortcut: 60 m/s is tuned by eye, no source gives Portal 1's number; shots don't pass
+// through portals yet (Portal 1's do), add that if a level needs it.
+const SHOT_SPEED = 60;
+const FIRE_DELAY = 0.2; // Portal 2's portalgun_fire_delay
+const OPEN_TIME = 0.2; // shortcut: opening animation length tuned by eye
+
+type Aim = { point: THREE.Vector3; normal: THREE.Vector3; handle: number; view: THREE.Vector3 };
+type Shot = {
+  i: number;
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  aim: Aim | null;
+  t: number;
+  mesh: THREE.Mesh;
+};
+const shots: Shot[] = [];
+let cooldown = 0;
+const shotGeo = new THREE.SphereGeometry(0.06, 12, 8);
+const shotMats = COLORS.map((color) => new THREE.MeshBasicMaterial({ color }));
+
+/** Where a portal shot fired now would land: the frame, or null on a surface that won't take it. */
+function aimPortal(i: number, aim: Aim): Frame | null {
+  const host = hosts.get(aim.handle);
+  if (!host?.portal) return null;
+  return placePortal(
+    aim.point,
+    aim.normal,
+    host.center,
+    host.half,
+    aim.view,
+    portals[1 - i]!.frame,
+  );
+}
+
+/** Fires a shot; returns whether it will open a portal (re-checked when it lands). */
 function firePortal(i: number): boolean {
+  if (cooldown > 0) return false;
+  cooldown = FIRE_DELAY;
   const ray = new RAPIER.Ray(player.eye, player.forward);
   const hit = world.castRayAndGetNormal(
     ray,
@@ -101,22 +141,103 @@ function firePortal(i: number): boolean {
     undefined,
     (c) => !rimHandles.has(c.handle),
   );
-  const host = hit && hosts.get(hit.collider.handle);
-  if (!hit || !host?.portal) return false;
-  const point = new THREE.Vector3().copy(ray.pointAt(hit.timeOfImpact));
-  const normal = new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
-  const frame = placePortal(
-    point,
-    normal,
-    host.center,
-    host.half,
-    player.forward,
-    portals[1 - i]!.frame,
+  const aim = hit && {
+    point: new THREE.Vector3().copy(ray.pointAt(hit.timeOfImpact)),
+    normal: new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z),
+    handle: hit.collider.handle,
+    view: player.forward,
+  };
+  const look = new THREE.Euler(player.pitch, player.yaw, 0, "YXZ");
+  const from = player.eye.add(new THREE.Vector3(0.2, -0.15, -0.3).applyEuler(look)); // the muzzle
+  const mesh = new THREE.Mesh(shotGeo, shotMats[i]);
+  mesh.position.copy(from);
+  scene.add(mesh);
+  const to = aim?.point ?? player.eye.addScaledVector(player.forward, 100);
+  shots.push({ i, from, to, aim, t: 0, mesh });
+  return !!aim && aimPortal(i, aim) !== null;
+}
+
+function stepShots(h: number): void {
+  cooldown = Math.max(0, cooldown - h);
+  for (const s of shots.slice()) {
+    s.t += SHOT_SPEED * h;
+    const dist = s.from.distanceTo(s.to);
+    s.mesh.position.lerpVectors(s.from, s.to, Math.min(1, s.t / dist));
+    if (s.t < dist) continue;
+    shots.splice(shots.indexOf(s), 1);
+    scene.remove(s.mesh);
+    if (!s.aim) continue;
+    const frame = aimPortal(s.i, s.aim);
+    if (frame) openPortal(s.i, frame, s.aim.handle);
+    else burst(s.aim.point, s.aim.normal, COLORS[s.i]!);
+  }
+}
+
+// Fizzle: a puff of the shot's colour where it hit a surface that won't take a portal.
+type Burst = { points: THREE.Points; vel: THREE.Vector3[]; age: number };
+const bursts: Burst[] = [];
+const BURST_TIME = 0.5;
+const dot = (() => {
+  // soft round spark; PointsMaterial draws squares without a map
+  const c = document.createElement("canvas");
+  c.width = c.height = 32;
+  const g = c.getContext("2d")!;
+  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, "#fff");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
+})();
+function burst(at: THREE.Vector3, normal: THREE.Vector3, color: number): void {
+  const n = 60;
+  const pos = new Float32Array(n * 3);
+  const vel: THREE.Vector3[] = [];
+  for (let k = 0; k < n; k++) {
+    at.toArray(pos, k * 3);
+    const v = new THREE.Vector3().randomDirection();
+    vel.push(v.addScaledVector(normal, 1.2).multiplyScalar(2 + Math.random() * 2));
+  }
+  const geo = new THREE.BufferGeometry().setAttribute(
+    "position",
+    new THREE.BufferAttribute(pos, 3),
   );
-  if (!frame) return false;
+  const mat = new THREE.PointsMaterial({
+    color,
+    map: dot,
+    size: 0.2,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const points = new THREE.Points(geo, mat);
+  scene.add(points);
+  bursts.push({ points, vel, age: 0 });
+}
+function stepBursts(h: number): void {
+  for (const b of bursts.slice()) {
+    b.age += h;
+    const attr = b.points.geometry.getAttribute("position") as THREE.BufferAttribute;
+    b.vel.forEach((v, k) => {
+      v.y -= 6 * h;
+      attr.setXYZ(k, attr.getX(k) + v.x * h, attr.getY(k) + v.y * h, attr.getZ(k) + v.z * h);
+    });
+    attr.needsUpdate = true;
+    (b.points.material as THREE.PointsMaterial).opacity = 1 - b.age / BURST_TIME;
+    if (b.age < BURST_TIME) continue;
+    bursts.splice(bursts.indexOf(b), 1);
+    scene.remove(b.points);
+    b.points.geometry.dispose();
+    (b.points.material as THREE.Material).dispose();
+  }
+}
+
+function openPortal(i: number, frame: Frame, handle: number): void {
+  const host = hosts.get(handle)!;
   const p = portals[i]!;
   p.frame = frame;
-  p.host = hit.collider.handle;
+  p.host = handle;
+  p.age = 0;
   for (const c of p.rim) {
     rimHandles.delete(c.handle);
     world.removeCollider(c, false);
@@ -133,9 +254,7 @@ function firePortal(i: number): boolean {
     return c;
   });
   p.mesh.matrixAutoUpdate = false;
-  p.mesh.matrix.copy(frame.matrix).multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.005));
   p.mesh.visible = true;
-  return true;
 }
 
 const pairs = () => {
@@ -234,6 +353,9 @@ const vec = (v: RAPIER.Vector) => new THREE.Vector3(v.x, v.y, v.z);
 const input: Input = { forward: 0, right: 0, jump: false };
 
 function step(): void {
+  stepShots(STEP);
+  stepBursts(STEP);
+  for (const p of portals) p.age += STEP;
   const cubePrev = vec(cubeBody.translation());
   if (holding) {
     const target = player.eye.addScaledVector(player.forward, 1.5);
@@ -318,7 +440,16 @@ function render(): void {
   }
   renderer.clippingPlanes = [];
   renderer.setRenderTarget(null);
-  for (const p of portals) p.mesh.visible = p.frame !== null;
+  for (const p of portals) {
+    p.mesh.visible = p.frame !== null;
+    if (!p.frame) continue;
+    // opens from a dot to full size, ease-out
+    const k = 1 - (1 - Math.min(1, p.age / OPEN_TIME)) ** 3;
+    p.mesh.matrix
+      .copy(p.frame.matrix)
+      .multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.005))
+      .multiply(new THREE.Matrix4().makeScale(Math.max(k, 1e-3), Math.max(k, 1e-3), 1));
+  }
   renderer.render(scene, camera);
 }
 
@@ -408,6 +539,9 @@ Object.assign(window, {
       holding,
       doorOpen: doorY > 4,
       complete,
+      portals: portals.map((p) => p.frame?.center.toArray() ?? null),
+      shots: shots.length,
+      bursts: bursts.length,
     }),
   },
 });
