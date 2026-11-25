@@ -11,7 +11,7 @@ npm run dev        # http://localhost:5173, click to play
 ```
 
 WASD move · Space jump · Left/Right click blue/orange portal · E pick up/drop · R restart ·
-1-3 pick a level · N next level after finishing. `?level=2` in the URL opens a level directly.
+1-3 pick a level. Step into the elevator at the end of a level to go to the next one. `?level=2` in the URL opens a level directly.
 
 Portals open only on the light panels. The crosshair's blue/orange half is filled when that portal
 would open where you aim (as in Portal 1); the small dot marks the colour you fired last.

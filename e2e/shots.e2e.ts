@@ -17,6 +17,7 @@ const views: [number, [number, number, number], number, number][] = [
   [1, [-4, 1.6, 0], Math.PI / 2, -0.15], // button and door
   [3, [0, 1.6, 0], 0, 0.15], // launcher
   [3, [2, 3, 2], -Math.PI / 2 - 0.4, 0.2], // catcher and door
+  [1, [-10.6, 1.6, 0.3], Math.PI / 2, -0.1], // exit elevator
 ];
 for (const [i, [level, eye, yaw, pitch]] of views.entries())
   test(`shot ${i + 1}: level ${level}`, async ({ page }) => {
