@@ -56,8 +56,26 @@ function snapAxis(v: Vector3): Vector3 {
   return out;
 }
 
+const RIM = 1; // how far the solid frame reaches past the opening
+
+/**
+ * Four boxes (portal-local center and half size) framing the opening, `depth` deep into the
+ * wall. They stay solid while the wall itself is skipped, so only the hole lets bodies through.
+ */
+export function rimBoxes(depth: number): { center: Vector3; half: Vector3 }[] {
+  const w = PORTAL_W / 2;
+  const h = PORTAL_H / 2;
+  const z = -depth / 2;
+  return [
+    { center: new Vector3(0, h + RIM / 2, z), half: new Vector3(w + RIM, RIM / 2, depth / 2) },
+    { center: new Vector3(0, -h - RIM / 2, z), half: new Vector3(w + RIM, RIM / 2, depth / 2) },
+    { center: new Vector3(-w - RIM / 2, 0, z), half: new Vector3(RIM / 2, h, depth / 2) },
+    { center: new Vector3(w + RIM / 2, 0, z), half: new Vector3(RIM / 2, h, depth / 2) },
+  ];
+}
+
 /** Half-extent of an axis-aligned box along a unit axis. */
-const extent = (half: Vector3, axis: Vector3) =>
+export const extent = (half: Vector3, axis: Vector3) =>
   Math.abs(axis.x) * half.x + Math.abs(axis.y) * half.y + Math.abs(axis.z) * half.z;
 
 /**
