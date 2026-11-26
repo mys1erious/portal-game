@@ -351,9 +351,11 @@ test("Last: pellet, ride, duck, hop to the switch, portals on the move, jump to 
   await shootOk(page, 0, m(2, 2.5, 8));
   await shootOk(page, 1, m(6, 2.5, -8));
   await play(page, (s) => s.signals.c === true, 2400);
-  // ride out, ducking under the pipe
-  await scaffold(page, 5.1, -1);
+  // it set off at once: wait for it to come back, then ride out, ducking under the pipe
+  await scaffold(page, 24.99, 1);
+  await scaffold(page, 5.05, -1);
   await to(page, 5, 0);
+  expect((await state(page)).deaths).toBe(0);
   await scaffold(page, 10, 1);
   await crouch(page, true);
   await scaffold(page, 13.5, 1);
@@ -374,7 +376,8 @@ test("Last: pellet, ride, duck, hop to the switch, portals on the move, jump to 
   await scaffold(page, 10.4, -1);
   await to(page, 9, 1.6, (s) => y(s) > 4);
   await play(page, (s) => s.grounded, 600);
-  await to(page, 16.7, 6.5);
+  await to(page, 18, 6.5);
+  await to(page, 14, 6.5, (s) => s.pos[0]! < 16.2 * CELL); // a run-up, jump at the edge
   await hop(page, 14, 6.5, (s) => s.pos[0]! < 15 * CELL && s.grounded);
   await to(page, 13, 7.3);
   await to(page, 13, 12, (s) => s.complete);
@@ -388,7 +391,8 @@ test("Last: stand tall under the pipe and it kills you", async ({ page }) => {
   await shootOk(page, 0, m(2, 2.5, 8));
   await shootOk(page, 1, m(6, 2.5, -8));
   await play(page, (s) => s.signals.c === true, 2400);
-  await scaffold(page, 5.1, -1);
+  await scaffold(page, 24.99, 1);
+  await scaffold(page, 5.05, -1);
   await to(page, 5, 0);
   await play(page, (s) => s.deaths > 0, 2400);
   expect(errors).toEqual([]);
