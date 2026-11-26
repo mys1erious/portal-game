@@ -163,7 +163,20 @@ export class Player {
 
     const want = this.vel.clone().multiplyScalar(h);
     this.kcc.computeColliderMovement(this.collider, want, undefined, undefined, solid);
-    const m = this.kcc.computedMovement();
+    const m = { ...this.kcc.computedMovement() };
+    // shortcut: Rapier drops a step's horizontal move on flat ground when the floor normal
+    // rounds short of unit length (dimforge/rapier#1019, fix in PR #1058, unreleased). When the
+    // floor was all we touched and the move came back short, redo it without the downward part.
+    // Remove once rapier3d-compat ships that fix.
+    const flat = Math.hypot(want.x, want.z);
+    if (flat > 1e-6 && Math.hypot(m.x, m.z) < 0.9 * flat && this.onlyFloor()) {
+      const across = new THREE.Vector3(want.x, 0, want.z);
+      this.kcc.computeColliderMovement(this.collider, across, undefined, undefined, solid);
+      const again = this.kcc.computedMovement();
+      m.x = again.x;
+      m.z = again.z;
+      this.kcc.computeColliderMovement(this.collider, want, undefined, undefined, solid); // for collisions/grounded below
+    }
     this.position = this.position.add(new THREE.Vector3(m.x, m.y, m.z));
     this.grounded = this.kcc.computedGrounded();
     // Source ClipVelocity: drop the part of the velocity going into whatever we touched (walls
@@ -176,5 +189,13 @@ export class Player {
       if (d > 0) this.vel.sub(new THREE.Vector3(n.x, n.y, n.z).multiplyScalar(d));
     }
     if (this.grounded && this.vel.y < 0) this.vel.y = 0;
+  }
+
+  /** Every contact of the last computed move was a floor. */
+  private onlyFloor(): boolean {
+    const n = this.kcc.numComputedCollisions();
+    for (let i = 0; i < n; i++)
+      if (Math.abs(this.kcc.computedCollision(i)?.normal1.y ?? 0) < 0.99) return false;
+    return n > 0;
   }
 }
