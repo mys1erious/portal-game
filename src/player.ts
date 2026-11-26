@@ -169,7 +169,7 @@ export class Player {
     // floor was all we touched and the move came back short, redo it without the downward part.
     // Remove once rapier3d-compat ships that fix.
     const flat = Math.hypot(want.x, want.z);
-    if (flat > 1e-6 && Math.hypot(m.x, m.z) < 0.9 * flat && this.onlyFloor()) {
+    if (this.grounded && flat > 1e-6 && Math.hypot(m.x, m.z) < 0.9 * flat && this.onlyFloor()) {
       const across = new THREE.Vector3(want.x, 0, want.z);
       this.kcc.computeColliderMovement(this.collider, across, undefined, undefined, solid);
       const again = this.kcc.computedMovement();
@@ -191,11 +191,11 @@ export class Player {
     if (this.grounded && this.vel.y < 0) this.vel.y = 0;
   }
 
-  /** Every contact of the last computed move was a floor. */
+  /** Every contact of the last computed move was a floor under us (its normal1 points up). */
   private onlyFloor(): boolean {
     const n = this.kcc.numComputedCollisions();
     for (let i = 0; i < n; i++)
-      if (Math.abs(this.kcc.computedCollision(i)?.normal1.y ?? 0) < 0.99) return false;
+      if ((this.kcc.computedCollision(i)?.normal1.y ?? 0) < 0.99) return false;
     return n > 0;
   }
 }

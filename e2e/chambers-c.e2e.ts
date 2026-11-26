@@ -62,7 +62,8 @@ async function shootOk(page: Page, i: number, spot: number[]) {
 /** Steps off an edge toward (x, z): walks until falling, then lets go. */
 async function stepOff(page: Page, x: number, z: number, done: (s: State) => boolean) {
   const y0 = (await state(page)).pos[1]!;
-  await walk(page, x * CELL, z * CELL, (s) => s.pos[1]! < y0 - 0.15);
+  // off the edge for real: airborne and dropping, not just sliding over the ledge's corner
+  await walk(page, x * CELL, z * CELL, (s) => !s.grounded && s.pos[1]! < y0 - 0.15);
   return fly(page, done);
 }
 
@@ -84,10 +85,10 @@ test("Leap (Portal 10): three fling sections to the exit", async ({ page }) => {
   for (const [x, id, aim] of [
     [31.5, "c1", 1.1],
     [36.5, "c2", 1.6],
-    [40.4, "end", 1.6],
+    [40.4, "end", 1.9], // the highest ledge: a longer fall carries you further out
   ] as const) {
     await go(page, x, -1.5, 0.3);
-    await go(page, x, -0.3, 0.15);
+    await go(page, x, -0.2, 0.1); // close enough to the edge to see down past it
     await shootOk(page, 0, m(x, -4, aim)); // past the ledge edge, near enough to fall into
     s = await stepOff(page, x, 1.2, (st) =>
       id === "end" ? st.grounded && st.pos[0]! > 42 * CELL : st.signals[id] === true && st.grounded,
