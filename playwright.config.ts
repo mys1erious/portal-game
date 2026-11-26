@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 // PW_PORT lets several checkouts run their own dev server side by side.
+declare const process: { env: Record<string, string | undefined> }; // no Node types in tsconfig
 const port = process.env.PW_PORT ?? "5199";
 
 export default defineConfig({

@@ -10,22 +10,14 @@ import {
   stepsPerFrame,
   walk,
   type State,
+  levelNo,
 } from "./bot";
 
 declare const game: { use(): void; sim(n: number): void; view(yaw: number, pitch: number): void };
 
 // Levels are found by name: the other batches' files may be empty in this checkout. Looked up in
 // the page, as importing src/levels in Node builds canvas textures and needs `document`.
-async function num(page: Page, name: string): Promise<number> {
-  await page.goto("/?bot");
-  return page.evaluate(
-    async (n) =>
-      (await import(/* @vite-ignore */ "/src/levels.ts" as string)).LEVELS.findIndex(
-        (l: { name: string }) => l.name === n,
-      ) + 1,
-    name,
-  );
-}
+const num = levelNo;
 
 /** Within r metres of cell (x, z), on the ground plane. */
 const near = (a: number[], x: number, z: number, r = 0.3) =>
