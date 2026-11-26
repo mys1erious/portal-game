@@ -1,17 +1,20 @@
 import { defineConfig } from "@playwright/test";
 
+// PW_PORT lets several checkouts run their own dev server side by side.
+const port = process.env.PW_PORT ?? "5199";
+
 export default defineConfig({
   testDir: "e2e",
   testMatch: "*.e2e.ts",
   // The software GPU draws the lit, textured rooms at ~60-80 ms a frame (a real GPU: vsync, ~16 ms).
   timeout: 120_000,
   webServer: {
-    command: "npx vite --port 5199 --strictPort",
-    url: "http://localhost:5199",
+    command: `npx vite --port ${port} --strictPort`,
+    url: `http://localhost:${port}`,
     reuseExistingServer: true,
   },
   use: {
-    baseURL: "http://localhost:5199",
+    baseURL: `http://localhost:${port}`,
     video: "on", // reviewed frame by frame, see README
     // Headless Chromium has no GPU; SwiftShader gives it WebGL.
     launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
