@@ -50,6 +50,20 @@ export const state = (page: Page) => page.evaluate(() => game.state());
 export const CELL = 64 * 0.01905;
 export const m = (...cells: number[]) => cells.map((c) => c * CELL);
 
+/** A level's number by name, looked up in the page (levels.ts needs a DOM to load). */
+export async function levelNo(page: Page, name: string): Promise<number> {
+  await page.goto("/?bot");
+  const n = await page.evaluate(
+    async (want) =>
+      (await import(/* @vite-ignore */ "/src/levels.ts" as string)).LEVELS.findIndex(
+        (l: { name: string }) => l.name === want,
+      ) + 1,
+    name,
+  );
+  if (n < 1) throw new Error(`no level named ${name}`);
+  return n;
+}
+
 /** Opens a level in bot mode and lets the player settle; returns the page errors seen. */
 export async function start(page: Page, level = 1): Promise<string[]> {
   const errors: string[] = [];
