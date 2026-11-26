@@ -216,6 +216,7 @@ function openPortal(i: number, frame: Frame, handle: number): void {
     return c;
   });
   p.mesh.visible = true;
+  for (const q of props) q.body.wakeUp(); // a sleeping cube on the new portal must fall in
 }
 
 function closePortal(i: number, fizzle: boolean): void {
@@ -956,6 +957,7 @@ function openAt(i: number, spot: { p: V3; n: V3 }): void {
 }
 
 function stepLevelPortals(): void {
+  if (time.value < 1.5 * STEP) return; // rapier's ray casts see colliders only after a world.step
   for (const lp of levelPortals) {
     const { t } = lp;
     const want = !allOn(t.on)
