@@ -30,6 +30,7 @@ import { metalPlates, whiteTiles } from "./textures";
 import { setVolume, sfx, unlock } from "./sound";
 import { markDone, menu } from "./menu";
 import { HINT_TEXT, Hints, REPEAT } from "./hints";
+import { EyeSmoother } from "./view";
 import {
   PORTAL_H,
   PORTAL_W,
@@ -864,8 +865,10 @@ function stepMovers(h: number): void {
       Math.abs(p.x - prev.x) < sx / 2 + 0.2 &&
       Math.abs(p.z - prev.z) < sz / 2 + 0.2 &&
       Math.abs(p.y - player.feet - (prev.y + sy / 2)) < 0.15;
-    if (onTop) player.position = p.add(delta);
-    else if (near(RADIUS - 0.05, player.feet - 0.05)) {
+    if (onTop) {
+      player.position = p.add(delta);
+      riding = true;
+    } else if (near(RADIUS - 0.05, player.feet - 0.05)) {
       if (d.crush) die();
       else player.position = p.add(delta); // pushed along
     }
@@ -1356,6 +1359,7 @@ function die(): void {
   health = 100;
   sfx.death();
   player.position = vec3(L.spawn);
+  snapView();
   player.vel.set(0, 0, 0);
   player.yaw = L.yaw;
   player.pitch = 0;
@@ -1368,6 +1372,7 @@ function die(): void {
 const input: Input = { forward: 0, right: 0, jump: false };
 
 function step(): void {
+  remember();
   time.value += STEP;
   stepShots(STEP);
   stepBursts(STEP);
@@ -1404,6 +1409,7 @@ function step(): void {
     fitInOpening(t.to, pos, player.feet, 0.3);
     sfx.enter();
     player.position = pos;
+    snapView();
     player.look(f.applyMatrix3(new THREE.Matrix3().setFromMatrix4(t.m))); // roll dropped: stay upright
     player.grounded = false;
   }
@@ -1506,22 +1512,63 @@ loadBody(scene, gun.group).then(
 let bob = 0; // walk cycle phase
 const reticle = document.getElementById("reticle")!;
 
-function render(): void {
-  camera.position.copy(player.eye);
+// --- drawing between physics steps (fixed-timestep interpolation: Godot "Physics interpolation",
+// Fiedler "Fix Your Timestep"): each step keeps the previous state, each frame draws a blend of it
+// and the current one, `alpha` of the way through the step. Teleports skip the blend.
+const was = {
+  player: new THREE.Vector3(),
+  props: [] as { p: THREE.Vector3; q: THREE.Quaternion }[],
+  movers: [] as THREE.Vector3[],
+  doors: [] as number[],
+};
+let riding = false; // stood on a moving platform this step (no stair smoothing then)
+const eyeSmooth = new EyeSmoother();
+function remember(): void {
+  was.player.copy(player.position);
+  was.props = props.map((p) => ({ p: vec(p.body.translation()), q: quat(p.body.rotation()) }));
+  was.movers = movers.map((m) => m.pos.clone());
+  was.doors = doors.map((d) => d.rise);
+  riding = false;
+}
+function snapView(): void {
+  was.player.copy(player.position);
+  eyeSmooth.snap();
+}
+const quat = (r: { x: number; y: number; z: number; w: number }) =>
+  new THREE.Quaternion(r.x, r.y, r.z, r.w);
+
+function render(alpha = 1, dt = 0): void {
+  const pos = was.player.clone().lerp(player.position, alpha);
+  pos.y += player.eye.y - player.position.y; // eye height, standing or crouched
+  pos.y = eyeSmooth.update(pos.y, dt, {
+    crouching: player.crouching,
+    grounded: player.grounded,
+    still: !riding,
+  });
+  camera.position.copy(pos);
   camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
   camera.updateMatrixWorld();
-  for (const p of props) {
-    p.group.position.copy(p.body.translation());
-    p.group.quaternion.copy(p.body.rotation());
+  props.forEach((p, i) => {
+    const now = vec(p.body.translation());
+    const w = was.props[i];
+    // a prop that jumped (portal, dropper) is drawn where it is
+    const blend = w && w.p.distanceTo(now) < 1 ? alpha : 1;
+    p.group.position.copy(w && blend < 1 ? w.p.clone().lerp(now, blend) : now);
+    p.group.quaternion.copy(
+      w && blend < 1 ? w.q.clone().slerp(quat(p.body.rotation()), blend) : p.body.rotation(),
+    );
     p.group.scale.setScalar(p.dissolving > 0 ? 0.4 + 0.6 * (p.dissolving / DISSOLVE_TIME) : 1);
-  }
-  for (const m of movers) m.mesh.position.copy(m.pos);
+  });
+  movers.forEach((m, i) =>
+    m.mesh.position.copy(was.movers[i] ? was.movers[i].clone().lerp(m.pos, alpha) : m.pos),
+  );
   drawTurrets();
   hurt.style.opacity = String(((100 - Math.max(0, health)) / 100) * 0.7);
-  for (const d of doors) {
-    d.v.group.position.y = d.t.box.p[1] + d.rise;
+  doors.forEach((d, i) => {
+    d.v.group.position.y =
+      d.t.box.p[1] + THREE.MathUtils.lerp(was.doors[i] ?? d.rise, d.rise, alpha);
     d.v.set(d.rise > 0.05);
-  }
+  });
   for (const l of launchers) {
     l.mesh.visible = !!l.pellet;
     if (l.pellet) l.mesh.position.copy(l.pellet.pos);
@@ -1688,13 +1735,16 @@ addEventListener("resize", () => {
 });
 
 let last = performance.now();
+let drawn = last;
 let acc = 0;
 renderer.setAnimationLoop((now) => {
   acc += Math.min((now - last) / 1000, 0.1);
   last = now;
   if (!bot && !locked() && !complete) acc = 0; // paused while the menu is open
+  const dt = Math.min((now - drawn) / 1000, 0.1);
+  drawn = now;
   if (!bot) for (; acc >= STEP; acc -= STEP) step();
-  render();
+  render(bot ? 1 : acc / STEP, dt);
 });
 
 // Debug hook for the e2e bot: drives the same step() the game runs, without real time.
@@ -1709,8 +1759,10 @@ Object.assign(window, {
       player.pitch = pitch;
     },
     /** Puts the eye at (x, y, z): for comparing a portal's view with the real one. */
+    cam: () => camera.position.toArray(), // where the frame was drawn from
     placeEye(x: number, y: number, z: number) {
       player.position = new THREE.Vector3(x, y - EYE, z);
+      snapView();
     },
     fire: firePortal,
     use,
