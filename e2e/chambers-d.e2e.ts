@@ -203,32 +203,48 @@ test("Keeper: climb on the cube, shield with it, lifts, button room, incinerator
   await to(page, 4.6, 0);
   await dropAt(page, 5.9, 0, () => true);
   await page.evaluate(() => game.sim(60));
-  await to(page, 4.9, 0);
+  await to(page, 3.6, 0);
+  await to(page, 7, 0, (s) => s.pos[0]! > 4.8 * CELL); // a run-up
   await crouchJump(page, 7, 0); // onto the cube
   expect(feet(await state(page))).toBeGreaterThan(0.35);
   await crouchJump(page, 7, 0); // into the hall
   expect(feet(await state(page))).toBeGreaterThan(0.7);
+  // creep back to the edge of the step to see the cube below past it
+  await walk(page, 5 * CELL, 0, (s) => s.pos[0]! < 6.12 * CELL, 600, { crouch: true });
+  await page.evaluate(() => game.sim(30));
   const c = await cube();
   await pickUp(page, [c[0]! + 0.1 * CELL, c[1]! + 0.15 * CELL, c[2]!]);
-  // the pellet comes down the hall: keep the cube in front
+  await crouch(page, false);
+  // the pellet comes down the hall: hold the cube still in front and let it bounce off
+  const px = (s: State) => s.pellets[0]?.[0] ?? 99;
+  await to(page, 10, 0);
+  await page.evaluate(() => game.view(-Math.PI / 2, 0));
+  let last = 99;
+  await play(
+    page,
+    (s) => {
+      const back = px(s) > last; // bounced off the cube, heading away
+      last = px(s);
+      return back;
+    },
+    2400,
+  );
+  expect((await state(page)).deaths).toBe(0);
   await to(page, 16.5, 0, (s) => s.pos[0]! > 16.3 * CELL);
   await play(page, (s) => (s.pellets[0]?.[0] ?? 0) > 22 * CELL, 2400);
   await to(page, 18, -2.5);
   expect((await state(page)).deaths).toBe(0);
-  // 2: that pellet to its catcher (drop the cube to aim), then the three lifts
-  await use(page);
-  await shootOk(page, 0, m(26, 1.75, 0));
-  await shootOk(page, 1, m(21, 1.75, -5));
-  await play(page, (s) => s.signals.cA === true, 2400);
-  await to(page, 18, -1.8);
-  await pickUp(page, await cube());
+  // 2: out of its way, the pellet flies on to its catcher at the start; up the three lifts
+  await play(page, (s) => s.signals.cA === true, 3000);
   for (const [k, x] of [
     [0, 18],
     [1, 20],
     [2, 22],
   ] as const) {
     await to(page, x, 3);
+    await page.evaluate(() => game.view(Math.PI, 0)); // cube out over the floor, clear of the next lift
     await play(page, (s) => s.movers[k]![1]! > (2.6 + 2 * k) * CELL, 900);
+    expect((await state(page)).holding).toBe(true);
   }
   await to(page, 24.5, 3.5);
   await to(page, 27.5, 3.5, (s) => s.pos[0]! > 26.5 * CELL && feet(s) < 1);

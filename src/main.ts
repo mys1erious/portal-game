@@ -604,6 +604,12 @@ function carry(p: Prop, at: THREE.Vector3): void {
   if (heldLag > 0.5) held = null;
   p.body.setLinvel(pull.multiplyScalar(12).clampLength(0, 30), true);
   p.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  // a held cube squares up to your view (as in Portal), so its face shields you straight on
+  if (p.kind === "cube" && best === target)
+    p.body.setRotation(
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), player.yaw),
+      true,
+    );
 }
 
 function use(): void {

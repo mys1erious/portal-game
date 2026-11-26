@@ -1,14 +1,4 @@
-import {
-  T,
-  cutWall,
-  exitWay,
-  room,
-  slab,
-  wall,
-  type Box,
-  type Level,
-  type Thing,
-} from "../level";
+import { T, cutWall, exitWay, room, slab, wall, type Box, type Level, type Thing } from "../level";
 
 // Levels 16-20, paralleling Portal's chambers 15-19: the long multi-room chambers, every one
 // with both portal colours. All in grid cells (see level.ts).
@@ -59,11 +49,7 @@ const hallZ = (z0: number, z1: number, x: number, y: number): Box[] => [
 ];
 
 /** A 2 x 2 platform or lift, 1/4 cell thick, its top at `top`. */
-const plate = (x: number, top: number, z: number): [number, number, number] => [
-  x,
-  top - T / 2,
-  z,
-];
+const plate = (x: number, top: number, z: number): [number, number, number] => [x, top - T / 2, z];
 const S2: [number, number, number] = [2, T, 2];
 
 /** A lift that rises a -> b once its trigger (just above it at the bottom) is walked into. */
@@ -266,8 +252,9 @@ const gauntlet: Level = (() => {
 })();
 
 // --- 18 "Keeper" (Portal 17): one cube, carried the whole way. Stand on it to climb into a
-// narrow hall, then hold it up as a shield while a pellet bounces down the hall at you. Steer
-// that pellet into its catcher to power three lifts; ride them up and drop into the button room
+// narrow hall, then hold it up as a shield while a pellet flies down the hall at you; step
+// aside in the next room and let it through to its catcher back at the start, which powers
+// three lifts; ride them up and drop into the button room
 // behind the glass. The cube on its button wakes a second pellet; catch it to open the door to
 // the incinerator, and burn the cube to open the exit. 6 stages.
 const keeper: Level = (() => {
@@ -297,12 +284,10 @@ const keeper: Level = (() => {
         [0.75, 10],
         [
           [-2.75, -1.25, 1.25, 4, "hole"],
-          [-1, 1, 0.75, 2.75, "portal"],
           [2.5, 4.5, 6.75, 9.25, "hole"],
         ],
       ),
       glass(wall("x", 26, -1, [-2.75, -1.25], [1.25, 4])),
-      ...cutWall("z", -5, 1, [16 - T, 26 + T], [0.75, 10], [[20, 22, 0.75, 2.75, "portal"]]),
       slab(23, 26, 1.5, 5, 6.75, false, 0.5), // gallery
       // 3: the button room behind the glass
       ...room([26, 32], [0.75, 10], [-3, 5], {}, ["w", "e", "n"]),
@@ -337,7 +322,7 @@ const keeper: Level = (() => {
       { kind: "cube", p: [3, 0.5, 2], keep: true },
       { kind: "trigger", id: "inhall", box: { p: [8, 1.5, 0], s: [1, 1.5, 1] } },
       { kind: "launcher", p: [26, 1.75, 0], dir: [-1, 0, 0], on: ["inhall"] },
-      { kind: "catcher", id: "cA", p: [21, 1.75, 5], dir: [0, 0, -1] },
+      { kind: "catcher", id: "cA", p: [0, 1.75, 0], dir: [1, 0, 0] },
       ...lift("r1", 18, 3, 0.75, 2.75, ["cA"]),
       ...lift("r2", 20, 3, 2.75, 4.75, ["cA"]),
       ...lift("r3", 22, 3, 4.75, 6.75, ["cA"]),
@@ -429,7 +414,14 @@ const summit: Level = (() => {
       { kind: "turret", p: [34, 0.42, 3], yaw: -Math.PI / 2 },
       { kind: "catcher", id: "cC", p: [34, 0, 0], dir: [0, 1, 0] },
       { kind: "door", box: { p: [26.875, 1.25, 5.25], s: [T, 2.5, 1.5] }, on: ["cC"] },
-      { kind: "mover", s: S2, a: plate(33, 0, 7.25), b: plate(33, 0, 15.75), on: ["cC"], speed: 1.25 },
+      {
+        kind: "mover",
+        s: S2,
+        a: plate(33, 0, 7.25),
+        b: plate(33, 0, 15.75),
+        on: ["cC"],
+        speed: 1.25,
+      },
       { kind: "cube", p: [33, 0.5, 20.5] },
       { kind: "button", id: "b", p: [36, 0, -1.5] },
       out.door!,
