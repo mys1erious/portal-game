@@ -74,7 +74,7 @@ test("Rush: fling over the glass, re-portal past the grill, two pellets, rush, r
   await shootOk(page, 1, m(0, 7.5, 0));
   await to(page, 3.5, 0, (s) => s.pos[0]! > 2.75 * CELL); // the edge, to see the floor below
   await shootOk(page, 0, m(5.3, 0, 0)); // the far end of the panel: it fits the portal in
-  await to(page, 5, 0, (s) => s.pos[0]! > 3.05 * CELL);
+  await to(page, 5, 0, (s) => s.pos[0]! > 3.05 * CELL && !s.grounded); // off the edge
   let s = await play(page, (s) => s.pos[0]! > 9 * CELL && s.grounded, 900);
   expect(s.portals).toEqual([null, null]);
   await to(page, 10, 1);
@@ -279,14 +279,14 @@ test("Keeper: without the cube, the hall's pellet kills you", async ({ page }) =
 test("Summit: fling over goo, four turrets felled by the pellet, scaffold, cube back", async ({
   page,
 }) => {
-  test.setTimeout(600_000);
+  test.setTimeout(900_000); // the longest chamber, on a software GPU
   stepsPerFrame(6);
   const errors = await start(page, await levelNo(page, "Summit"));
   // A: fling over the goo, then the timed switch into the booth
   await shootOk(page, 1, m(0, 9.5, 0));
   await to(page, 3.5, 0, (s) => s.pos[0]! > 2.75 * CELL);
   await shootOk(page, 0, m(5.3, 0, 0));
-  await to(page, 5, 0, (s) => s.pos[0]! > 3.05 * CELL);
+  await to(page, 5, 0, (s) => s.pos[0]! > 3.05 * CELL && !s.grounded); // off the edge
   await play(page, (s) => s.pos[0]! > 15 * CELL && s.grounded, 900);
   await to(page, 17, -1.2);
   await press(page, 18, 0, -2);
