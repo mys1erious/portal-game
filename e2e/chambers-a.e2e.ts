@@ -68,6 +68,7 @@ test("Wake: through the chamber's portals, cube on button, out", async ({ page }
 });
 
 test("Timer: wait for each view, fetch the cube, place it, leave", async ({ page }) => {
+  test.setTimeout(300_000); // three waits on an 18 s portal cycle, on a software GPU
   stepsPerFrame(6);
   const errors = await start(page, await num(page, "Timer"));
   const orangeX = (s: State) => s.portals[1]?.[0] ?? 0;
