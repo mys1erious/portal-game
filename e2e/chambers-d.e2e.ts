@@ -112,9 +112,12 @@ test("Rush: fling over the glass, re-portal past the grill, two pellets, rush, r
 
 /** Faces cell (x, z) from where you stand and lets go of what you carry; waits for `wait`. */
 async function dropAt(page: Page, x: number, z: number, wait: (s: State) => boolean) {
-  const s = await state(page);
-  const yaw = Math.atan2(-(x * CELL - s.pos[0]!), -(z * CELL - s.pos[2]!));
-  await page.evaluate((a) => (game.view(a, 0), game.sim(40)), yaw);
+  // a held thing floats 1.5 m from the eye: look down at it so it hangs right over (x, z)
+  await page.evaluate(() => game.sim(40)); // stand still first
+  const e = (await state(page)).eye;
+  const d = Math.hypot(x * CELL - e[0]!, z * CELL - e[2]!);
+  await aimAt(page, [x * CELL, e[1]! - Math.sqrt(Math.max(0, 2.25 - d * d)), z * CELL]);
+  await page.evaluate(() => game.sim(60));
   await use(page);
   return play(page, wait, 900);
 }
@@ -130,7 +133,7 @@ test("Gauntlet: cube from the ceiling, turret from behind, cover, two from behin
   await shootOk(page, 1, m(9.5, 6, 0));
   await to(page, 1, -1.9);
   await pickUp(page, (await state(page)).cubes[0]!);
-  await to(page, 2.5, 0.6);
+  await to(page, 2.5, 0.9);
   await dropAt(page, 2.5, 2, (s) => !s.turrets[0]);
   await shootOk(page, 1, m(7, 6, 3)); // a second ceiling panel, clear of the turret
   await to(page, 2.5, 2, (s) => s.pos[0]! > 5.5 * CELL);
@@ -140,7 +143,7 @@ test("Gauntlet: cube from the ceiling, turret from behind, cover, two from behin
   await to(page, 11.3, 1.5);
   await to(page, 11, -1.5);
   await to(page, 10, -3, (s) => near(s.cubes[1]!, 10, -3));
-  await dropAt(page, 10, -3, (s) => s.doorOpen);
+  await dropAt(page, 10, -3, (s) => s.doors[0] === true);
   await to(page, 11.3, 3);
   await to(page, 16, 3);
   // 2: portal onto the wall behind the turret, pick it up, drop it in the goo
