@@ -156,8 +156,8 @@ export function room(
 
 /**
  * The way out: a chamber door opening in the wall `axis = at` (you leave toward `side`), a grill
- * just past it and a short corridor with the elevator at its end. The door is 1 x 2 cells (Valve's
- * test chamber door opening is 56 x 104 units). Cut a hole u-1..u+1 (2 wide), y..y+2 yourself.
+ * just past it and a short corridor with the elevator at its end. The door fills the opening:
+ * 2 x 2.5 cells. Cut a hole u-1..u+1 (2 wide), y..y+2.5 yourself.
  */
 export function exitWay(
   axis: "x" | "z",
@@ -183,7 +183,7 @@ export function exitWay(
     ],
     grill: b(p(1.2, 0, y + 1.25), s(0.05, 2, 2.5)),
     exit: b(p(len - 1, 0, y + 1.25), s(1.6, 1.6, 2.5)),
-    ...(on && { door: { kind: "door", box: b(p(T / 2, 0, y + 1), s(T, 2, 2)), on } as Thing }),
+    ...(on && { door: { kind: "door", box: b(p(T / 2, 0, y + 1.25), s(T, 2, 2.5)), on } as Thing }),
   };
 }
 

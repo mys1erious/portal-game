@@ -78,7 +78,9 @@ export function makeDoor(s: [number, number, number]): {
 } {
   const g = new THREE.Group();
   const thinX = s[0] < s[2];
-  const [w, h, d] = [thinX ? s[2] : s[0], s[1], thinX ? s[0] : s[2]];
+  // drawn 80% as thick as its box: raised into the wall it hides inside it instead of sharing
+  // the wall's faces (which flicker, z-fighting)
+  const [w, h, d] = [thinX ? s[2] : s[0], s[1], (thinX ? s[0] : s[2]) * 0.8];
   const inner = new THREE.Group();
   inner.add(mesh(new THREE.BoxGeometry(w, h, d * 0.6), white));
   inner.add(mesh(new THREE.BoxGeometry(w, 0.12, d), dark, 0, h / 2 - 0.06, 0));
