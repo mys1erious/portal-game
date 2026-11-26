@@ -11,7 +11,7 @@ export const CELL = 64 * 0.01905; // metres per grid cell
 
 export type V3 = [number, number, number];
 /** Axis-aligned box: center, full size, and whether portals stick to it. */
-export type Box = { p: V3; s: V3; portal?: boolean };
+export type Box = { p: V3; s: V3; portal?: boolean; glass?: boolean }; // glass: solid, see-through
 
 export type Thing =
   | { kind: "cube"; p: V3; keep?: boolean } // keep: the one cube you bring all the way (no dropper)
@@ -38,6 +38,7 @@ export type Thing =
       color: 0 | 1;
       spots: { p: V3; n: V3 }[]; // a point on a surface and that surface's normal
       every?: number; // seconds per spot: cycles through spots
+      seq?: string[]; // or: spot index = how many of these signals are on (moves as you progress)
       on?: string[];
     }
   | { kind: "turret"; p: V3; yaw: number; caged?: boolean } // yaw 0 faces +z
@@ -200,6 +201,13 @@ export const vec3 = (v: V3) => new THREE.Vector3(...v);
 export type Host = { center: THREE.Vector3; half: THREE.Vector3; portal: boolean };
 
 const edges = new THREE.LineBasicMaterial({ color: 0x24272c });
+const glassMat = new THREE.MeshStandardMaterial({
+  color: 0xbfe6ff,
+  transparent: true,
+  opacity: 0.18,
+  roughness: 0.05,
+  depthWrite: false,
+});
 
 export function boxMesh(b: Box, material: THREE.Material, tiled = false): THREE.Mesh {
   const geo = new THREE.BoxGeometry(...b.s);
@@ -218,7 +226,9 @@ export function buildLevel(
 ): Map<number, Host> {
   const hosts = new Map<number, Host>();
   for (const b of level.boxes) {
-    scene.add(boxMesh(b, b.portal ? whiteTiles : metalPlates, true));
+    scene.add(
+      b.glass ? boxMesh(b, glassMat) : boxMesh(b, b.portal ? whiteTiles : metalPlates, true),
+    );
     const half = new THREE.Vector3(...b.s).multiplyScalar(0.5);
     const c = world.createCollider(
       RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(...b.p),

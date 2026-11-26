@@ -27,10 +27,10 @@ function run(p: Player, n: number, input: { forward: number; right: number; jump
   }
 }
 
-test("walks at Half-Life 2's 190 units/s, reached in well under a second", () => {
+test("walks at Portal's 150 units/s, reached in well under a second", () => {
   const p = setup();
   run(p, 60, { forward: 1, right: 0, jump: false });
-  expect(Math.hypot(p.vel.x, p.vel.z) / U).toBeCloseTo(190, 0);
+  expect(Math.hypot(p.vel.x, p.vel.z) / U).toBeCloseTo(150, 0);
 });
 
 test("friction stops you within half a second", () => {
@@ -53,9 +53,9 @@ test("a jump rises 21 units and needs a fresh press", () => {
   expect(p.grounded).toBe(true); // held space: no second jump
 });
 
-test("in the air, holding forward from a standstill adds only 30 units/s", () => {
+test("in the air, holding forward from a standstill adds only 60 units/s", () => {
   const p = setup();
   run(p, 1, { forward: 0, right: 0, jump: true });
   run(p, 30, { forward: 1, right: 0, jump: false });
-  expect(Math.hypot(p.vel.x, p.vel.z) / U).toBeCloseTo(30, 0);
+  expect(Math.hypot(p.vel.x, p.vel.z) / U).toBeCloseTo(60, 0);
 });
