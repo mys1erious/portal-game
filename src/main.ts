@@ -963,7 +963,6 @@ function openAt(i: number, spot: { p: V3; n: V3 }): void {
 }
 
 function stepLevelPortals(): void {
-  if (time.value < 1.5 * STEP) return; // rapier's ray casts see colliders only after a world.step
   for (const lp of levelPortals) {
     const { t } = lp;
     const want = !allOn(t.on)
