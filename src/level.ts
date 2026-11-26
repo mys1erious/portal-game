@@ -1,12 +1,66 @@
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { MARGIN, PORTAL_H, PORTAL_W } from "./portal";
 import { metalPlates, whiteTiles, worldUVs } from "./textures";
 
-/** Axis-aligned box: center, full size, and whether portals stick to it. */
-export type Box = { p: [number, number, number]; s: [number, number, number]; portal?: boolean };
+// Levels are data. They are written in grid cells of 64 Hammer units (Portal's wall-panel
+// module; Valve wiki "Detailing metal walls") and scaled to metres when loaded. Objects talk
+// through named signals, like Source's entity I/O: a button, catcher or trigger turns its `id`
+// on, and a door, mover, launcher or level portal acts while every id in its `on` list is on.
 
-const box = (
+export const CELL = 64 * 0.01905; // metres per grid cell
+
+export type V3 = [number, number, number];
+/** Axis-aligned box: center, full size, and whether portals stick to it. */
+export type Box = { p: V3; s: V3; portal?: boolean };
+
+export type Thing =
+  | { kind: "cube"; p: V3; keep?: boolean } // keep: the one cube you bring all the way (no dropper)
+  | { kind: "button"; id: string; p: V3 } // floor button: on while weighted
+  | { kind: "pedestal"; id: string; p: V3; time: number } // press E: on for `time` s, ticking
+  | { kind: "trigger"; id: string; box: Box } // on for good once you walk in
+  | { kind: "launcher"; p: V3; dir: V3; on?: string[] } // fires energy pellets along `dir`
+  | { kind: "catcher"; id: string; p: V3; dir: V3 } // `dir`: where its mouth faces; on once fed
+  | { kind: "door"; box: Box; on: string[] } // rises while on
+  | {
+      kind: "mover"; // platform, lift, sliding panel or piston: a -> b while on (or back and forth)
+      s: V3;
+      a: V3;
+      b: V3;
+      on?: string[];
+      mode?: "shuttle" | "hold"; // shuttle: back and forth while on; hold: at b while on
+      speed?: number; // cells per second
+      pause?: number; // seconds at each end (shuttle)
+      portal?: boolean; // takes portals (a portal on it fizzles when it moves)
+      crush?: boolean; // kills you if it closes on you
+    }
+  | {
+      kind: "portal"; // a portal the level opens itself
+      color: 0 | 1;
+      spots: { p: V3; n: V3 }[]; // a point on a surface and that surface's normal
+      every?: number; // seconds per spot: cycles through spots
+      on?: string[];
+    }
+  | { kind: "turret"; p: V3; yaw: number; caged?: boolean } // yaw 0 faces +z
+  | { kind: "rocket"; p: V3 } // rocket turret
+  | { kind: "target"; id: string; box: Box } // glass a rocket can break: on once hit
+  | { kind: "incinerator"; id: string; box: Box } // burns what falls in; on once the kept cube does
+  | { kind: "gun"; p: V3; gives: 1 | 2 }; // the portal device on a pedestal: blue only, or both
+
+export type Level = {
+  name: string;
+  hint: string;
+  spawn: V3;
+  yaw: number;
+  boxes: Box[];
+  exit: Box; // reach this volume to finish
+  gun?: 0 | 1 | 2; // portal colours you start with (default 2)
+  grills?: Box[]; // emancipation grills
+  gooY?: number; // fall below this and you die
+  things?: Thing[];
+};
+
+// --- authoring helpers, all in cells ---------------------------------------------------
+export const box = (
   x: number,
   y: number,
   z: number,
@@ -16,41 +70,22 @@ const box = (
   portal = false,
 ): Box => ({ p: [x, y, z], s: [sx, sy, sz], portal });
 
-/** A panel exactly one portal big: a portal shot anywhere on it lands dead centre. */
-const FIT_W = PORTAL_W + 2 * MARGIN + 0.02;
-const FIT_H = PORTAL_H + 2 * MARGIN + 0.02;
+/** Wall thickness in cells (16 units). */
+export const T = 0.25;
 
-/**
- * A wall in the plane `axis = at` (0.5 m thick, behind that plane), spanning u0..u1 along the
- * other horizontal axis and y0..y1, with a light panel set into it (pu0..pu1, pv0..pv1).
- * `side` is the direction the face looks (+1 or -1).
- */
-function panelWall(
-  axis: "x" | "z",
-  at: number,
-  side: 1 | -1,
-  [u0, u1]: [number, number],
-  [y0, y1]: [number, number],
-  [pu0, pu1]: [number, number],
-  [pv0, pv1]: [number, number],
-  fill: boolean | null = true, // the panel takes portals, is plain metal, or (null) is a hole
-): Box[] {
-  const c = at - side * 0.25;
-  const make = (a: number, b: number, v: number, w: number, portal = false): Box => {
-    const [uc, us, vc, vs] = [(a + b) / 2, b - a, (v + w) / 2, w - v];
-    return axis === "x" ? box(c, vc, uc, 0.5, vs, us, portal) : box(uc, vc, c, us, vs, 0.5, portal);
-  };
-  return [
-    make(u0, pu0, y0, y1),
-    make(pu1, u1, y0, y1),
-    ...(pv0 > y0 ? [make(pu0, pu1, y0, pv0)] : []),
-    ...(y1 > pv1 ? [make(pu0, pu1, pv1, y1)] : []),
-    ...(fill === null ? [] : [make(pu0, pu1, pv0, pv1, fill)]),
-  ];
-}
+/** A floor or ceiling slab over x0..x1, z0..z1 with its top at `top`. */
+export const slab = (
+  x0: number,
+  x1: number,
+  z0: number,
+  z1: number,
+  top: number,
+  portal = false,
+  thick = T,
+): Box => box((x0 + x1) / 2, top - thick / 2, (z0 + z1) / 2, x1 - x0, thick, z1 - z0, portal);
 
-/** A plain wall in the plane `axis = at`, facing `side`, spanning u0..u1 and y0..y1. */
-const span = (
+/** A wall in the plane `axis = at`, its face looking toward `side`, spanning u0..u1, y0..y1. */
+export const wall = (
   axis: "x" | "z",
   at: number,
   side: 1 | -1,
@@ -59,434 +94,108 @@ const span = (
   portal = false,
 ): Box =>
   axis === "x"
-    ? box(at - side * 0.25, (y0 + y1) / 2, (u0 + u1) / 2, 0.5, y1 - y0, u1 - u0, portal)
-    : box((u0 + u1) / 2, (y0 + y1) / 2, at - side * 0.25, u1 - u0, y1 - y0, 0.5, portal);
-
-/** A floor (or ceiling) slab over x0..x1, z0..z1 with its top at `top`. */
-const slab = (
-  x0: number,
-  x1: number,
-  z0: number,
-  z1: number,
-  top: number,
-  thick = 0.5,
-  portal = false,
-): Box => box((x0 + x1) / 2, top - thick / 2, (z0 + z1) / 2, x1 - x0, thick, z1 - z0, portal);
+    ? box(at - (side * T) / 2, (y0 + y1) / 2, (u0 + u1) / 2, T, y1 - y0, u1 - u0, portal)
+    : box((u0 + u1) / 2, (y0 + y1) / 2, at - (side * T) / 2, u1 - u0, y1 - y0, T, portal);
 
 /**
- * The way out east through a wall at x = `x` (leave a 2 x 3 m hole at z - 1..z + 1): a door
- * (optional), a grill and a 5 m corridor with the elevator at its end.
+ * A wall with rectangular holes or panels cut into it: `cuts` are [u0, u1, y0, y1, fill] where
+ * fill is "hole", "portal" (a white panel) or "metal". The rest of the wall is `rest`.
  */
-function exitEast(
-  x: number,
-  z: number,
-  door = true,
-): Pick<Level, "door" | "grills" | "exit"> & {
-  corridor: Box[];
-} {
+export function cutWall(
+  axis: "x" | "z",
+  at: number,
+  side: 1 | -1,
+  [u0, u1]: [number, number],
+  [y0, y1]: [number, number],
+  cuts: [number, number, number, number, "hole" | "portal" | "metal"][],
+  rest = false,
+): Box[] {
+  // split along u at every cut edge, then each column along y
+  const us = [...new Set([u0, u1, ...cuts.flatMap((c) => [c[0], c[1]])])].sort((a, b) => a - b);
+  const out: Box[] = [];
+  for (let i = 0; i < us.length - 1; i++) {
+    const [a, b] = [us[i]!, us[i + 1]!];
+    const here = cuts.filter((c) => c[0] <= a && c[1] >= b).sort((p, q) => p[2] - q[2]);
+    let y = y0;
+    for (const c of here) {
+      if (c[2] > y) out.push(wall(axis, at, side, [a, b], [y, c[2]], rest));
+      if (c[4] !== "hole") out.push(wall(axis, at, side, [a, b], [c[2], c[3]], c[4] === "portal"));
+      y = c[3];
+    }
+    if (y1 > y) out.push(wall(axis, at, side, [a, b], [y, y1], rest));
+  }
+  return out;
+}
+
+/**
+ * A closed room x0..x1, y0..y1, z0..z1 (inner faces). `portal` makes every surface take portals;
+ * `open` leaves out sides ("n" = -z, "s" = +z, "w" = -x, "e" = +x, "floor", "ceil") to fill in
+ * with cutWall yourself.
+ */
+export function room(
+  [x0, x1]: [number, number],
+  [y0, y1]: [number, number],
+  [z0, z1]: [number, number],
+  portal: { walls?: boolean; floor?: boolean; ceil?: boolean } = {},
+  open: ("n" | "s" | "w" | "e" | "floor" | "ceil")[] = [],
+): Box[] {
+  const X: [number, number] = [x0 - T, x1 + T];
+  const out: Box[] = [];
+  if (!open.includes("floor")) out.push(slab(x0 - T, x1 + T, z0 - T, z1 + T, y0, portal.floor));
+  if (!open.includes("ceil")) out.push(slab(x0 - T, x1 + T, z0 - T, z1 + T, y1 + T, portal.ceil));
+  if (!open.includes("n")) out.push(wall("z", z0, 1, X, [y0, y1], portal.walls));
+  if (!open.includes("s")) out.push(wall("z", z1, -1, X, [y0, y1], portal.walls));
+  if (!open.includes("w")) out.push(wall("x", x0, 1, [z0, z1], [y0, y1], portal.walls));
+  if (!open.includes("e")) out.push(wall("x", x1, -1, [z0, z1], [y0, y1], portal.walls));
+  return out;
+}
+
+/**
+ * The way out: a chamber door opening in the wall `axis = at` (you leave toward `side`), a grill
+ * just past it and a short corridor with the elevator at its end. The door is 1 x 2 cells (Valve's
+ * test chamber door opening is 56 x 104 units). Cut a hole u-1..u+1 (2 wide), y..y+2 yourself.
+ */
+export function exitWay(
+  axis: "x" | "z",
+  at: number,
+  side: 1 | -1,
+  u: number,
+  y: number,
+  on?: string[],
+): { boxes: Box[]; grill: Box; exit: Box; door?: Thing } {
+  const len = 5;
+  const p = (along: number, across: number, up: number): V3 =>
+    axis === "x" ? [at + side * along, up, u + across] : [u + across, up, at + side * along];
+  const s = (along: number, across: number, up: number): V3 =>
+    axis === "x" ? [along, up, across] : [across, up, along];
+  const b = (pp: V3, ss: V3): Box => ({ p: pp, s: ss });
   return {
-    ...(door && { door: box(x + 0.25, 1.5, z, 0.5, 3, 2) }),
-    grills: [box(x + 1.5, 1.5, z, 0.1, 3, 2)],
-    exit: box(x + 5, 1.5, z, 2, 3, 2),
-    corridor: [
-      box(x + 3, -0.25, z, 5, 0.5, 3),
-      box(x + 3, 3.25, z, 5, 0.5, 3),
-      box(x + 3, 1.5, z + 1.25, 5, 3, 0.5),
-      box(x + 3, 1.5, z - 1.25, 5, 3, 0.5),
-      box(x + 5.75, 1.5, z, 0.5, 3, 3),
+    boxes: [
+      b(p(len / 2, 0, y - T / 2), s(len, 2 + 2 * T, T)),
+      b(p(len / 2, 0, y + 2.5 + T / 2), s(len, 2 + 2 * T, T)),
+      b(p(len / 2, 1 + T / 2, y + 1.25), s(len, T, 2.5)),
+      b(p(len / 2, -1 - T / 2, y + 1.25), s(len, T, 2.5)),
+      b(p(len + T / 2, 0, y + 1.25), s(T, 2 + 2 * T, 2.5)),
     ],
+    grill: b(p(1.2, 0, y + 1.25), s(0.05, 2, 2.5)),
+    exit: b(p(len - 1, 0, y + 1.25), s(1.6, 1.6, 2.5)),
+    ...(on && { door: { kind: "door", box: b(p(T / 2, 0, y + 1), s(T, 2, 2)), on } as Thing }),
   };
 }
 
-export type Level = {
-  name: string;
-  hint: string;
-  spawn: THREE.Vector3;
-  yaw: number;
-  boxes: Box[];
-  exit: Box; // reach this volume to finish
-  cubes?: THREE.Vector3[]; // weighted cubes: where each drops in (again, from a dropper, if lost)
-  buttons?: THREE.Vector3[]; // floor buttons: the door is open while all are pressed
-  door?: Box; // rises out of the way while open
-  turrets?: { p: THREE.Vector3; yaw: number }[]; // sentries, standing; yaw 0 faces +z
-  /** Moving platforms (metal: no portals) going a <-> b; "caught" ones wait for the pellet. */
-  platforms?: { s: [number, number, number]; a: THREE.Vector3; b: THREE.Vector3; on?: "caught" }[];
-  grills?: Box[]; // emancipation grills
-  gooY?: number; // fall below this and you die
-  launcher?: { p: THREE.Vector3; dir: THREE.Vector3 }; // energy pellet launcher
-  catcher?: Box; // catch a pellet here and the door opens for good
-};
+// --- loading ---------------------------------------------------------------------------
+const DIRS = new Set(["dir", "n"]);
+/** Every length in the level (not directions, times or ids) from cells to metres. */
+export function toMetres<T>(x: T, key = ""): T {
+  if (typeof x === "number") return (DIRS.has(key) || !LENGTHS.has(key) ? x : x * CELL) as T;
+  if (Array.isArray(x)) return x.map((v) => toMetres(v, key)) as T;
+  if (x && typeof x === "object")
+    return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, toMetres(v, k)])) as T;
+  return x;
+}
+const LENGTHS = new Set(["p", "s", "a", "b", "spawn", "gooY", "speed"]);
 
-// --- 1 "Ledge": the cube sits on a 4 m ledge you cannot jump to. Portal up, bring it down to
-// the button, the door opens, walk out through the grill. Light panels take portals.
-const ledge: Level = (() => {
-  const floor: Box[] = [];
-  for (const x of [-6, -2, 2, 6])
-    for (const z of [-6, -2, 2, 6])
-      floor.push(box(x, -0.25, z, 4, 0.5, 4, !(x === 6 && z === -6) && (x + z) % 8 !== 0));
-  return {
-    name: "Ledge",
-    hint: "Get the cube onto the button",
-    spawn: new THREE.Vector3(0, 1, 5),
-    yaw: 0,
-    cubes: [new THREE.Vector3(7.2, 4.4, -5)], // front corner of the ledge, clear of where you land
-    buttons: [new THREE.Vector3(-4, 0, -2)],
-    door: box(-8.25, 1.5, 0, 0.5, 3, 2),
-    grills: [box(-10, 1.5, 0, 0.1, 3, 2)],
-    exit: box(-13.5, 1.5, 0, 2, 3, 2),
-    boxes: [
-      ...floor,
-      box(0, 8.25, 0, 17, 0.5, 17), // ceiling
-      // north wall (z = -8)
-      box(-6, 4, -8.25, 4, 8, 0.5, true),
-      box(-2, 4, -8.25, 4, 8, 0.5, true),
-      box(2, 4, -8.25, 4, 8, 0.5),
-      box(6, 2, -8.25, 4, 4, 0.5),
-      box(6, 6, -8.25, 4, 4, 0.5, true), // above the ledge
-      // south wall (z = 8)
-      box(-6, 4, 8.25, 4, 8, 0.5, true),
-      box(-2, 4, 8.25, 4, 8, 0.5, true),
-      box(2, 4, 8.25, 4, 8, 0.5, true),
-      box(6, 4, 8.25, 4, 8, 0.5),
-      // east wall (x = 8)
-      box(8.25, 4, -6.25, 0.5, 8, 4.5),
-      box(8.25, 4, -2, 0.5, 8, 4, true),
-      box(8.25, 4, 2, 0.5, 8, 4),
-      box(8.25, 4, 6.25, 0.5, 8, 4.5, true),
-      // west wall (x = -8) with the door opening at z = -1..1, y = 0..3
-      box(-8.25, 4, -4.75, 0.5, 8, 7.5, true),
-      box(-8.25, 4, 4.75, 0.5, 8, 7.5, true),
-      box(-8.25, 5.5, 0, 0.5, 5, 2),
-      box(6, 2, -6, 4, 4, 4), // the ledge
-      // exit corridor
-      box(-11.5, -0.25, 0, 6, 0.5, 3),
-      box(-11.5, 3.25, 0, 6, 0.5, 3),
-      box(-11.5, 1.5, 1.25, 6, 3, 0.5),
-      box(-11.5, 1.5, -1.25, 6, 3, 0.5),
-      box(-14.75, 1.5, 0, 0.5, 3, 3),
-    ],
-  };
-})();
-
-// --- 2 "Fling": you start on an 8 m balcony; the exit is across a goo pit. Drop into a floor
-// portal, fly out of a high wall portal: speed in, speed out.
-const fling: Level = {
-  name: "Fling",
-  hint: "Speedy thing goes in, speedy thing comes out",
-  spawn: new THREE.Vector3(-2, 9, 4),
-  yaw: 0,
-  gooY: -2,
-  exit: box(11, 1.5, 0, 2, 3, 3),
-  boxes: [
-    box(-2, -2, -2, 8, 4, 8, true), // light floor below the balcony (x -6..2, z -6..2)
-    box(-2, 2, 4, 8, 12, 4), // balcony, top at 8 (z 2..6)
-    box(5, -4.25, 0, 6, 0.5, 12), // pit floor, under the goo (x 2..8)
-    box(10, -2, 0, 4, 4, 12), // exit platform (x 8..12)
-    // west wall (x = -6): light band 3..9 m up over the floor
-    box(-6.25, 1.5, -2, 0.5, 3, 8),
-    box(-6.25, 6, -2, 0.5, 6, 8, true),
-    box(-6.25, 11.5, -2, 0.5, 5, 8),
-    box(-6.25, 7, 4, 0.5, 14, 4),
-    box(3, 5, -6.25, 18.5, 18, 0.5), // north
-    box(3, 5, 6.25, 18.5, 18, 0.5), // south
-    box(12.25, 5, 0, 0.5, 18, 12), // east
-    box(3, 14.25, 0, 18.5, 0.5, 12.5), // ceiling
-  ],
-};
-
-// --- 3 "Pellet": a launcher fires an energy pellet across the room. Bend its path with two
-// portals into the catcher to open the door; don't let it touch you.
-const pellet: Level = {
-  name: "Pellet",
-  hint: "Guide the pellet into the catcher",
-  spawn: new THREE.Vector3(2, 1, 2),
-  yaw: Math.PI / 2, // facing west
-  launcher: { p: new THREE.Vector3(-4, FIT_H / 2, -7.6), dir: new THREE.Vector3(0, 0, 1) },
-  catcher: box(7.6, 5, 4, 0.8, 1, 1),
-  door: box(8.25, 1.5, -4, 0.5, 3, 2),
-  grills: [box(9.5, 1.5, -4, 0.1, 3, 2)],
-  exit: box(13, 1.5, -4, 2, 3, 2),
-  boxes: [
-    box(0, -0.25, 0, 16, 0.5, 16),
-    box(0, 8.25, 0, 17, 0.5, 17),
-    box(0, 4, -8.25, 17, 8, 0.5), // north: the launcher's wall
-    // south: a one-portal panel right where the pellet hits
-    ...panelWall("z", 8, -1, [-8.5, 8.5], [0, 8], [-4 - FIT_W / 2, -4 + FIT_W / 2], [0, FIT_H]),
-    // west: a one-portal panel level with the catcher
-    ...panelWall(
-      "x",
-      -8,
-      1,
-      [-8, 8],
-      [0, 8],
-      [4 - FIT_W / 2, 4 + FIT_W / 2],
-      [5 - FIT_H / 2, 5 + FIT_H / 2],
-    ),
-    // east, with the door opening at z = -5..-3
-    box(8.25, 4, -6.75, 0.5, 8, 3.5),
-    box(8.25, 4, 2.5, 0.5, 8, 11),
-    box(8.25, 5.5, -4, 0.5, 5, 2),
-    // exit corridor
-    box(11, -0.25, -4, 5, 0.5, 3),
-    box(11, 3.25, -4, 5, 0.5, 3),
-    box(11, 1.5, -2.75, 5, 3, 0.5),
-    box(11, 1.5, -5.25, 5, 3, 0.5),
-    box(13.75, 1.5, -4, 0.5, 3, 3),
-  ],
-};
-
-// --- 4 "Carry": the button is across a goo channel you can't jump. Hold the cube and walk it
-// through a portal on your side into one on the far side. A cube lost in the goo drops in again.
-const carryOut = exitEast(8, 2);
-const carry: Level = {
-  name: "Carry",
-  hint: "Hold the cube as you walk through a portal",
-  spawn: new THREE.Vector3(-5, 1, 4),
-  yaw: 0,
-  gooY: -2,
-  cubes: [new THREE.Vector3(-6, 0.4, 2)],
-  buttons: [new THREE.Vector3(6, 0, 0)],
-  door: carryOut.door,
-  grills: carryOut.grills,
-  exit: carryOut.exit,
-  boxes: [
-    slab(-8, -2, -6, 6, 0, 4.5), // your side
-    slab(4, 8, -6, 6, 0, 4.5), // the button's side
-    slab(-2, 4, -6, 6, -4), // channel floor, under the goo
-    slab(-8.5, 8.5, -6.5, 6.5, 6.5), // ceiling
-    span("z", -6, 1, [-8.5, -2], [0, 6], true),
-    span("z", -6, 1, [-2, 4], [-4.5, 6]),
-    span("z", -6, 1, [4, 8.5], [0, 6], true),
-    span("z", 6, -1, [-8.5, 8.5], [-4.5, 6]),
-    span("x", -8, 1, [-6, 6], [-4.5, 6]),
-    ...panelWall("x", 8, -1, [-6, 6], [0, 6], [1, 3], [0, 3], null),
-    ...carryOut.corridor,
-  ],
-};
-
-// --- 5 "Twin": two buttons, two cubes. One cube sits on a 4 m shelf, the other in a 3 m pit.
-const twinOut = exitEast(8, 4);
-const twin: Level = {
-  name: "Twin",
-  hint: "Two buttons, two cubes",
-  spawn: new THREE.Vector3(-2, 1, 6),
-  yaw: 0,
-  cubes: [new THREE.Vector3(-4.7, 4.4, -6.5), new THREE.Vector3(4, -2.6, -3)],
-  buttons: [new THREE.Vector3(-2, 0, 2), new THREE.Vector3(3, 0, 4)],
-  door: twinOut.door,
-  grills: twinOut.grills,
-  exit: twinOut.exit,
-  boxes: [
-    // floor around the pit (x 2..6, z -6..-2); its north face takes portals
-    slab(-8, 2, -8, 8, 0, 3.5),
-    slab(6, 8, -8, 8, 0, 3.5),
-    slab(2, 6, -8, -6, 0, 3.5, true),
-    slab(2, 6, -2, 8, 0, 3.5),
-    slab(2, 6, -6, -2, -3), // pit floor
-    slab(-8, -4, -8, -4, 4, 4), // the shelf
-    slab(-8.5, 8.5, -8.5, 8.5, 8.5), // ceiling
-    span("z", -8, 1, [-8.5, -4], [4, 8], true), // over the shelf
-    span("z", -8, 1, [-8.5, -4], [0, 4]),
-    span("z", -8, 1, [-4, 8.5], [-3.5, 8]),
-    span("z", 8, -1, [-8.5, 0], [0, 8], true),
-    span("z", 8, -1, [0, 8.5], [-3.5, 8]),
-    span("x", -8, 1, [-8, 8], [0, 8]),
-    ...panelWall("x", 8, -1, [-8, 8], [-3.5, 8], [3, 5], [0, 3], null),
-    ...twinOut.corridor,
-  ],
-};
-
-// --- 6 "Duck": an energy pellet bounces across the corridor at head height, then a duct only
-// 1 m high. Crouch (Ctrl or C) under the one and through the other.
-const duckOut = exitEast(10, 0, false);
-const duck: Level = {
-  name: "Duck",
-  hint: "Crouch: Ctrl or C",
-  spawn: new THREE.Vector3(-6, 1, 0),
-  yaw: -Math.PI / 2, // facing east
-  launcher: { p: new THREE.Vector3(2, 1.3, -1.35), dir: new THREE.Vector3(0, 0, 1) },
-  grills: duckOut.grills,
-  exit: duckOut.exit,
-  boxes: [
-    slab(-8.5, 10.5, -3.5, 3.5, 0),
-    // start room x -8..-2
-    slab(-8.5, -2, -3.5, 3.5, 4.5),
-    span("x", -8, 1, [-3.5, 3.5], [0, 4]),
-    span("z", -3, 1, [-8.5, -2], [0, 4]),
-    span("z", 3, -1, [-8.5, -2], [0, 4]),
-    ...panelWall("x", -2, -1, [-3.5, 3.5], [0, 4], [-1.5, 1.5], [0, 3], null),
-    // corridor x -2..6 with the pellet crossing at x = 2
-    slab(-2, 6, -2, 2, 3.5),
-    span("z", -1.5, 1, [-2, 6], [0, 3]),
-    span("z", 1.5, -1, [-2, 6], [0, 3]),
-    // duct x 6..10, 1 m high
-    ...panelWall("x", 6, -1, [-2, 2], [0, 3], [-0.75, 0.75], [0, 1], null),
-    slab(6.5, 10, -1.25, 1.25, 1.5),
-    span("z", -0.75, 1, [6.5, 10], [0, 1]),
-    span("z", 0.75, -1, [6.5, 10], [0, 1]),
-    ...panelWall("x", 10, -1, [-1.5, 1.5], [0, 3], [-0.75, 0.75], [0, 1], null),
-    ...duckOut.corridor,
-  ],
-};
-
-// --- 7 "Ride": a platform shuttles over the goo once the pellet reaches its catcher.
-const rideOut = exitEast(8, -4, false);
-const ride: Level = {
-  name: "Ride",
-  hint: "Power the platform, then ride it",
-  spawn: new THREE.Vector3(-7, 1, 0),
-  yaw: -Math.PI / 2,
-  gooY: -2,
-  launcher: { p: new THREE.Vector3(-5, FIT_H / 2, -7.6), dir: new THREE.Vector3(0, 0, 1) },
-  catcher: box(7.6, 5, 4, 0.8, 1, 1),
-  platforms: [
-    {
-      s: [3, 0.5, 3],
-      a: new THREE.Vector3(-1.5, -0.25, -4),
-      b: new THREE.Vector3(3.5, -0.25, -4),
-      on: "caught",
-    },
-  ],
-  grills: rideOut.grills,
-  exit: rideOut.exit,
-  boxes: [
-    slab(-8, -3, -8, 8, 0, 4.5),
-    slab(5, 8, -8, 8, 0, 4.5),
-    slab(-3, 5, -8, 8, -4),
-    slab(-8.5, 8.5, -8.5, 8.5, 8.5),
-    span("z", -8, 1, [-8.5, 8.5], [-4.5, 8]), // the launcher's wall
-    ...panelWall("z", 8, -1, [-8.5, 8.5], [-4.5, 8], [-5 - FIT_W / 2, -5 + FIT_W / 2], [0, FIT_H]),
-    ...panelWall(
-      "x",
-      -8,
-      1,
-      [-8, 8],
-      [-4.5, 8],
-      [4 - FIT_W / 2, 4 + FIT_W / 2],
-      [5 - FIT_H / 2, 5 + FIT_H / 2],
-    ),
-    ...panelWall("x", 8, -1, [-8, 8], [-4.5, 8], [-5, -3], [0, 3], null),
-    ...rideOut.corridor,
-  ],
-};
-
-// --- 8 "Sentry": a turret guards the way out. From behind the low wall, drop a cube into a
-// floor portal so it falls out of the ceiling onto the turret.
-const sentryOut = exitEast(8, 0, false);
-const sentry: Level = {
-  name: "Sentry",
-  hint: "Knock the turret over",
-  spawn: new THREE.Vector3(-6.5, 1, -4),
-  yaw: 0,
-  cubes: [new THREE.Vector3(-6, 0.4, 4.5)],
-  turrets: [{ p: new THREE.Vector3(5, 0.6, 0), yaw: -Math.PI / 2 }],
-  grills: sentryOut.grills,
-  exit: sentryOut.exit,
-  boxes: [
-    slab(-8.5, -3.5, -6.5, -2, 0),
-    slab(-8.5, -3.5, -2, 2, 0, 0.5, true), // floor portal spot
-    slab(-8.5, -3.5, 2, 6.5, 0),
-    slab(-3.5, 8.5, -6.5, 6.5, 0),
-    slab(-8.5, 3, -6.5, 6.5, 7.5),
-    slab(3, 7, -6.5, -2, 7.5),
-    slab(3, 7, -2, 2, 7.5, 0.5, true), // ceiling over the turret
-    slab(3, 7, 2, 6.5, 7.5),
-    slab(7, 8.5, -6.5, 6.5, 7.5),
-    span("z", -6, 1, [-8.5, 8.5], [0, 7]),
-    span("z", 6, -1, [-8.5, 8.5], [0, 7]),
-    span("x", -8, 1, [-6, 6], [0, 7]),
-    box(-3.25, 1.1, -1.25, 0.5, 2.2, 9.5), // the low wall, open at its north end (z 3.5..6)
-    ...panelWall("x", 8, -1, [-6, 6], [0, 7], [-1, 1], [0, 3], null),
-    ...sentryOut.corridor,
-  ],
-};
-
-// --- 9 "Loop": a floor portal under a ceiling portal is an endless fall; while you fall, move the
-// ceiling one onto the high west wall and fly over the goo.
-const loopOut = exitEast(16, 0, false);
-const loop: Level = {
-  name: "Loop",
-  hint: "Fall forever, then leave sideways",
-  spawn: new THREE.Vector3(-7, 1, 2.5),
-  yaw: -Math.PI / 2,
-  gooY: -2,
-  grills: loopOut.grills,
-  exit: loopOut.exit,
-  boxes: [
-    slab(-8, -2, -4, 4, 0, 4.5, true), // floor portal side
-    slab(-2, 8, -4, 4, -4), // under the goo
-    slab(8, 16, -4, 4, 0, 4.5), // landing
-    slab(-8.5, -2, -4.5, 4.5, 12.5, 0.5, true), // ceiling portal side
-    slab(-2, 16.5, -4.5, 4.5, 12.5),
-    span("x", -8, 1, [-4, 4], [-4.5, 6]),
-    span("x", -8, 1, [-4, 4], [6, 12], true), // launch wall
-    span("z", -4, 1, [-8.5, 16.5], [-4.5, 12]),
-    span("z", 4, -1, [-8.5, 16.5], [-4.5, 12]),
-    ...panelWall("x", 16, -1, [-4, 4], [0, 12], [-1, 1], [0, 3], null),
-    ...loopOut.corridor,
-  ],
-};
-
-// --- 10 "Finale": send the pellet across the room and back into its catcher to start the
-// platform, ride over the goo with the cube, put it on the button, leave.
-const finaleOut = exitEast(10, 2);
-const finale: Level = {
-  name: "Finale",
-  hint: "Everything you've learned",
-  spawn: new THREE.Vector3(-6, 1, 0),
-  yaw: -Math.PI / 2,
-  gooY: -2,
-  cubes: [new THREE.Vector3(-6, 0.4, -6)],
-  buttons: [new THREE.Vector3(7.5, 0, -1)],
-  launcher: { p: new THREE.Vector3(-7.6, FIT_H / 2, 6), dir: new THREE.Vector3(1, 0, 0) },
-  catcher: box(-7.6, 5, -4, 0.8, 1, 1),
-  platforms: [
-    {
-      s: [3, 0.5, 3],
-      a: new THREE.Vector3(-1.5, -0.25, -4),
-      b: new THREE.Vector3(3.5, -0.25, -4),
-      on: "caught",
-    },
-  ],
-  door: finaleOut.door,
-  grills: finaleOut.grills,
-  exit: finaleOut.exit,
-  boxes: [
-    slab(-8, -3, -8, 8, 0, 4.5),
-    slab(5, 10, -8, 8, 0, 4.5),
-    slab(-3, 5, -8, 8, -4),
-    slab(-8.5, 10.5, -8.5, 8.5, 8.5),
-    span("z", -8, 1, [-8.5, 10.5], [-4.5, 8]),
-    span("z", 8, -1, [-8.5, 10.5], [-4.5, 8]),
-    span("x", -8, 1, [-8, 8], [-4.5, 8]),
-    // east wall, north to south: a high one-portal panel, the door, a low one-portal panel
-    ...panelWall(
-      "x",
-      10,
-      -1,
-      [-8, 0],
-      [-4.5, 8],
-      [-4 - FIT_W / 2, -4 + FIT_W / 2],
-      [5 - FIT_H / 2, 5 + FIT_H / 2],
-    ),
-    ...panelWall("x", 10, -1, [0, 4], [-4.5, 8], [1, 3], [0, 3], null),
-    ...panelWall("x", 10, -1, [4, 8], [-4.5, 8], [6 - FIT_W / 2, 6 + FIT_W / 2], [0, FIT_H]),
-    ...finaleOut.corridor,
-  ],
-};
-
-export const LEVELS: Level[] = [
-  ledge,
-  fling,
-  pellet,
-  carry,
-  twin,
-  duck,
-  ride,
-  sentry,
-  loop,
-  finale,
-];
+export const vec3 = (v: V3) => new THREE.Vector3(...v);
 
 export type Host = { center: THREE.Vector3; half: THREE.Vector3; portal: boolean };
 

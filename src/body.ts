@@ -7,7 +7,7 @@ import type { Player } from "./player";
 // you look down. Animations come from the same author's library, same rig.
 
 export const BODY_LAYER = 1;
-const HEIGHT = 1.6; // the player's capsule
+const HEIGHT = 72 * 0.01905; // the player's hull, 72 units
 
 export type Body = { update(dt: number, player: Player): void };
 

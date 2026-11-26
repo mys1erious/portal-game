@@ -1,9 +1,9 @@
 import { Matrix3, Matrix4, Vector3 } from "three";
 
-// Portal's prop_portal is 64 x 108 units next to a 72-unit player: 1.5x player height.
-// Our player is 1.6 m tall, so 1.42 x 2.4 m.
-export const PORTAL_W = 1.42;
-export const PORTAL_H = 2.4;
+// Portal's prop_portal default: HalfWidth 32, HalfHeight 54 units (Valve wiki, Prop_portal),
+// at 16 units = 1 ft.
+export const PORTAL_W = 64 * 0.01905;
+export const PORTAL_H = 108 * 0.01905;
 export const MARGIN = 0.08; // keep the rim off the panel edge
 
 /** A portal's place on a surface: right/up span it, normal points out of the wall. */
