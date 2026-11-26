@@ -12,6 +12,13 @@ const wake: Level = (() => {
   return {
     name: "Wake",
     hint: "Walk through, then put the cube on the button",
+    // testchmb_a_00's timers: 6 s, then a hint every 10 s; pick-up near the cube, drop near the button
+    tips: [
+      { hint: "move", after: 16 },
+      { hint: "jump", after: 26 },
+      { hint: "use", box: { p: [4, 1, -3], s: [4, 2, 4] } },
+      { hint: "drop", box: { p: [6, 1, 2], s: [3, 2, 3] } },
+    ],
     spawn: [-11, 1, 0],
     yaw: -Math.PI / 2,
     gun: 0,

@@ -29,6 +29,7 @@ import {
 import { metalPlates, whiteTiles } from "./textures";
 import { setVolume, sfx, unlock } from "./sound";
 import { markDone, menu } from "./menu";
+import { HINT_TEXT, Hints, REPEAT } from "./hints";
 import {
   PORTAL_H,
   PORTAL_W,
@@ -378,6 +379,7 @@ function stepShots(h: number): void {
     const frame = aimPortal(s.i, s.aim);
     if (frame) {
       openPortal(s.i, frame, s.aim.handle);
+      placed[s.i] = true;
       sfx.open();
     } else {
       burst(s.aim.point, s.aim.normal, COLORS[s.i]!);
@@ -1004,8 +1006,50 @@ function stepGunPickups(): void {
     k.g.visible = false;
     gunLevel = Math.max(gunLevel, k.t.gives) as 1 | 2;
     sfx.gun();
+    // testchmb_a_01 / _07: the colour you just got, 0.5 s (blue) or 1.5 s (orange) after pickup
+    const c = k.t.gives - 1;
+    hints.add(c ? "orange" : "blue", c ? 1.5 : 0.5, REPEAT, () => placed[c]!);
   }
   for (const k of gunPickups) if (!k.taken) k.g.rotation.y += STEP * 1.5;
+}
+
+// --- on-screen key hints (hints.ts): timed ones, and ones you walk into ---------------------
+const placed = [false, false]; // has the player placed this colour yet
+const keyhint = document.getElementById("keyhint")!;
+const hints = new Hints((h) => {
+  keyhint.classList.remove("on");
+  if (!h) return;
+  const [key, text] = HINT_TEXT[h];
+  keyhint.innerHTML = `<kbd>${key}</kbd>${text}`;
+  void keyhint.offsetWidth; // restart the flash
+  keyhint.classList.add("on");
+});
+const tipZones = (L.tips ?? []).filter((t) => {
+  if (t.box) return true;
+  hints.add(t.hint, t.after ?? 0);
+  return false;
+});
+const tipsLeft = new Set(tipZones);
+let switchTip = 0;
+function stepTips(): void {
+  hints.step(STEP);
+  switchTip = Math.max(0, switchTip - STEP);
+  for (const t of tipZones) {
+    if (!inside(t.box!, player.position)) continue;
+    if (t.hint === "switch") {
+      // a trigger_multiple with wait 5: again every 5 s while you stand there
+      if (switchTip === 0) {
+        hints.add("switch");
+        switchTip = 5;
+      }
+      continue;
+    }
+    if (!tipsLeft.has(t) || (t.hint === "drop" && !held)) continue;
+    tipsLeft.delete(t);
+    if (t.hint === "use") hints.add("use", 0, REPEAT, () => !!held);
+    else if (t.hint === "drop") hints.add("drop", 0, 0, () => !held);
+    else hints.add(t.hint);
+  }
 }
 
 // --- incinerators: anything that falls in burns; the kept cube burning turns the signal on ----
@@ -1326,6 +1370,7 @@ function step(): void {
   stepDoors(STEP);
   stepRockets(STEP);
   stepGunPickups();
+  stepTips();
 
   const prev = player.position;
   const walls = passThrough(prev, player.vel);
@@ -1685,6 +1730,7 @@ Object.assign(window, {
       movers: movers.map((m) => m.pos.toArray()),
       doors: doors.map((d) => d.rise >= d.top * 0.8),
       gun: gunLevel,
+      hint: hints.current,
       rockets: rockets.length,
       grounded: player.grounded,
       aim: aimNow()?.point.toArray() ?? null,

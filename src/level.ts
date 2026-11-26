@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { metalPlates, whiteTiles, worldUVs } from "./textures";
+import type { Hint } from "./hints";
 
 // Levels are data. They are written in grid cells of 64 Hammer units (Portal's wall-panel
 // module; Valve wiki "Detailing metal walls") and scaled to metres when loaded. Objects talk
@@ -58,6 +59,8 @@ export type Level = {
   grills?: Box[]; // emancipation grills
   gooY?: number; // fall below this and you die
   things?: Thing[];
+  // on-screen key hints: `after` s into the level, or on walking into `box` (see hints.ts)
+  tips?: { hint: Hint; after?: number; box?: Box }[];
 };
 
 // --- authoring helpers, all in cells ---------------------------------------------------

@@ -164,6 +164,53 @@
       #hud[hidden] {
         display: none;
       }
+      #keyhint {
+        position: fixed;
+        left: 50%;
+        bottom: 22%;
+        transform: translateX(-50%) scale(0.6);
+        padding: 8px 16px;
+        border-radius: 6px;
+        background: #0008;
+        color: #fff;
+        font:
+          600 15px/1.2 system-ui,
+          sans-serif;
+        letter-spacing: 0.06em;
+        pointer-events: none;
+        opacity: 0;
+        transition:
+          opacity 0.2s,
+          transform 0.3s ease-out;
+        white-space: nowrap;
+      }
+      #keyhint.on {
+        opacity: 1;
+        transform: translateX(-50%) scale(1);
+        animation: keyflash 3.4s;
+      }
+      #keyhint kbd {
+        display: inline-block;
+        margin-right: 8px;
+        padding: 1px 7px;
+        border: 1px solid #fffa;
+        border-radius: 4px;
+        font: inherit;
+      }
+      /* two flashes, at 2 s and 3 s (as Source's hint does) */
+      @keyframes keyflash {
+        0%,
+        58%,
+        65%,
+        86%,
+        100% {
+          color: #fff;
+        }
+        62%,
+        90% {
+          color: #ffd84a;
+        }
+      }
     </style>
   </head>
   <body>
@@ -177,6 +224,7 @@
     <div id="flash"></div>
     <div id="fade"></div>
     <div id="hurt"></div>
+    <div id="keyhint"></div>
     <div id="hud"><div id="msg"></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

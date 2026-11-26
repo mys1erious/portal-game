@@ -126,6 +126,7 @@ const tick: Level = (() => {
   return {
     name: "Tick",
     hint: "Press it and run. With both colours, a door need only open long enough to shoot through",
+    tips: [{ hint: "switch", box: { p: [6.5, 1, -2], s: [3, 2, 3] } }],
     spawn: [1.5, 1, 0],
     yaw: -Math.PI / 2,
     gun: 1,

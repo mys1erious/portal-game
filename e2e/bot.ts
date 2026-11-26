@@ -20,6 +20,7 @@ export type State = {
   movers: number[][];
   doors: boolean[];
   gun: number;
+  hint: string | null;
   rockets: number;
   portals: (number[] | null)[];
   shots: number;

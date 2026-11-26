@@ -262,6 +262,7 @@ const keeper: Level = (() => {
   return {
     name: "Keeper",
     hint: "Keep the cube with you, all the way",
+    tips: [{ hint: "duck", box: { p: [4.5, 1, 0], s: [3, 2, 4] } }],
     spawn: [1.5, 1, 2],
     yaw: -Math.PI / 2,
     boxes: [
@@ -438,6 +439,7 @@ const last: Level = (() => {
   return {
     name: "Last",
     hint: "Duck, hop, and portal on the move",
+    tips: [{ hint: "duck", box: { p: [9.5, 1.5, 0], s: [2, 3, 3] } }],
     spawn: [1, 1, 0],
     yaw: -Math.PI / 2,
     gooY: -2,
