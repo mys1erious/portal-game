@@ -98,7 +98,7 @@ test("Overrun: cube on the turret, crouch past the caged one, rocket into the gl
   await aimAt(page, (await state(page)).cubes[0]!);
   await use(page);
   expect((await state(page)).holding).toBe(true);
-  await to(page, -2.75, -1.5);
+  await to(page, -2.7, -1.5); // stops about 0.13 past: the cube then hangs ~0.75 m up, high enough to land on top
   await page.evaluate(() => game.sim(60)); // come to a stop
   // hold it just over the floor portal's centre (it hangs 1.5 m from the eye), let it settle, drop
   const eye = (await state(page)).eye;
