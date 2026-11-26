@@ -6,7 +6,7 @@ const near = (a: number[], x: number, z: number, r: number) =>
   Math.hypot(a[0]! - x * CELL, a[2]! - z * CELL) < r;
 
 test("sandbox: cube on button opens the door", async ({ page }) => {
-  const errors = await start(page, 1);
+  const errors = await start(page, (await import("../src/levels")).LEVELS.length);
   await walk(page, -3 * CELL, 1 * CELL, (s) => near(s.pos, -3, 1, 0.3));
   await aimAt(page, (await state(page)).cubes[0]!);
   await page.evaluate(() => game.use());

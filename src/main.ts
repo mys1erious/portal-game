@@ -12,7 +12,7 @@ import {
   type V3,
 } from "./level";
 import { LEVELS } from "./levels";
-import { EYE, GRAVITY, Player, RADIUS, type Input } from "./player";
+import { EYE, GRAVITY, Player, RADIUS, U, type Input } from "./player";
 import { BODY_LAYER, loadBody, type Body } from "./body";
 import {
   makeButton,
@@ -655,12 +655,15 @@ function travelProps(before: THREE.Vector3[]): void {
   });
 }
 
-// --- turrets: see you inside a 50° cone, wake for half a second, then fire; knocked over (a
-// dropped cube, a toss), they shut down for good. Damage heals after a second out of fire. ----
-// shortcut: range, cone, delay and damage are tuned by eye; Portal's numbers aren't published.
-const TURRET_RANGE = 20;
-const TURRET_CONE = Math.cos((50 * Math.PI) / 180);
-const TURRET_DPS = 70;
+// --- turrets: see you inside their cone, fire after a short wake-up; knocked over (a dropped cube,
+// a toss, a pellet), they shut down for good. Damage heals after a second out of fire. ---------
+// Range 1500 units ("always 1500 in Portal 1", HammerAddons FGD); 120° field of view (editor);
+// first shot 0.5 s after spotting and 10 shots/s (HL2 npc_turret_floor.cpp); 9 damage a bullet
+// (Portal 2: wiki.portal2.sr, no Portal 1 number found). Health regenerates after 1 s
+// (sv_regeneration_wait_time) at 60/s (Portal 2's rate).
+const TURRET_RANGE = 1500 * U;
+const TURRET_CONE = Math.cos((60 * Math.PI) / 180);
+const TURRET_DPS = 90;
 let health = 100;
 let sinceHurt = 10;
 const lineGeo = () =>
@@ -751,7 +754,7 @@ function stepTurrets(h: number): void {
       }
     }
   }
-  if (sinceHurt > 1) health = Math.min(100, health + 50 * h);
+  if (sinceHurt > 1) health = Math.min(100, health + 60 * h);
   if (health <= 0) die();
 }
 
@@ -788,8 +791,8 @@ const of = <K extends Thing["kind"]>(k: K) => things.filter((t): t is Of<K> => t
 // --- movers: platforms, lifts, sliding panels and pistons. Kinematic; they carry whoever stands
 // on them and push (or, if `crush`, kill) whoever they run into. A portal on a moving panel
 // fizzles. ----------------------------------------------------------------------------------
-// shortcut: 2 m/s and a 1.5 s pause unless the level says; Portal's scaffold speed isn't
-// published (see the research notes in README).
+// 40 units/s unless the level says: the scaffold speed in Valve's wiki tutorial "Creating a
+// moving platform"; no source gives Valve's map values. The 1.5 s end pause is our judgement.
 const movers = of("mover").map((d) => {
   const a = vec3(d.a);
   const b = vec3(d.b);
@@ -811,7 +814,7 @@ function stepMovers(h: number): void {
     const { d } = m;
     const prev = m.pos.clone();
     const len = Math.max(1e-6, m.a.distanceTo(m.b));
-    const dt = ((d.speed ?? 2) * h) / len;
+    const dt = ((d.speed ?? 40 * U) * h) / len;
     if (d.mode === "hold") {
       const goal = allOn(d.on) ? 1 : 0;
       m.t = goal > m.t ? Math.min(goal, m.t + dt) : Math.max(goal, m.t - dt);
@@ -959,7 +962,9 @@ function stepLevelPortals(): void {
       ? -1
       : t.every
         ? Math.floor(time.value / t.every) % t.spots.length
-        : 0;
+        : t.seq
+          ? Math.min(t.spots.length - 1, t.seq.filter((id) => signal.get(id)).length)
+          : 0;
     if (want === lp.at) continue;
     lp.at = want;
     if (want < 0) closePortal(t.color, true);
@@ -1017,13 +1022,16 @@ function stepIncinerators(): void {
 
 // --- rocket turrets: track you, lock on, fire a rocket that flies through portals and
 // explodes. A rocket that hits glass (a target) breaks it. -----------------------------------
-// shortcut: turn rate, lock time, rocket speed and blast are our judgement (see README);
-// Valve's npc_rocket_turret page documents the keyvalues but not their defaults.
+// Lock-on 1.5 s, cooldown 4 s, speed 450 units/s, lifetime 20 s: HammerAddons' npc_rocket_turret
+// FGD (Portal 2 Community Edition matched the lock-on to Portal 1). A direct hit is deadly
+// (Combine OverWiki); the blast radius and turn rate are our judgement.
 const ROCKET_TURN = 1.2; // rad/s
-const ROCKET_LOCK = 1.5; // s on target before it fires
-const ROCKET_SPEED = 8;
+const ROCKET_LOCK = 1.5;
+const ROCKET_COOL = 4;
+const ROCKET_SPEED = 450 * U;
+const ROCKET_LIFE = 20;
 const ROCKET_BLAST = 1.5; // m
-const ROCKET_DAMAGE = 60;
+const ROCKET_DAMAGE = 100;
 const rocketTurrets = of("rocket").map((t) => {
   const v = makeRocketTurret();
   v.group.position.set(...t.p);
@@ -1080,18 +1088,18 @@ function stepRockets(h: number): void {
       r.tick = 0.25;
       sfx.lock();
     }
-    r.v.set(r.cool > 2.5 ? "fire" : r.lock > 0 ? "locking" : "idle");
+    r.v.set(r.cool > ROCKET_COOL - 0.5 ? "fire" : r.lock > 0 ? "locking" : "idle");
     r.v.head.lookAt(r.at.clone().add(r.aim));
     if (r.lock >= ROCKET_LOCK && r.cool <= 0) {
       r.lock = 0;
-      r.cool = 3;
+      r.cool = ROCKET_COOL;
       sfx.rocket();
       const mesh = new THREE.Mesh(rocketGeo, rocketMat);
       scene.add(mesh);
       rockets.push({
         pos: r.at.clone().addScaledVector(r.aim, 0.7),
         dir: r.aim.clone(),
-        life: 10,
+        life: ROCKET_LIFE,
         mesh,
       });
     }
@@ -1141,11 +1149,13 @@ function stepRockets(h: number): void {
 // --- energy pellets: each launcher keeps one pellet in flight. It bounces, kills on touch,
 // knocks turrets over, lives a few seconds unless it goes through a portal (which renews it),
 // and turns a catcher on for good when it reaches one. ----------------------------------------
-// shortcut: provisional until the research numbers land
-const PELLET_SPEED = 8;
-const PELLET_LIFE = 6;
+// Valve's Portal.fgd: BallLifetime 12 s, MinLifeAfterPortal 6 s. Radius 12 units (the editor
+// clamp's max, used in Valve's launcher tutorial). Speed 200 units/s: no source gives Valve's
+// map values; the editor default is 150 and Valve's wiki tutorial uses 200 (200-400 workable).
+const PELLET_SPEED = 200 * U;
+const PELLET_LIFE = 12;
 const PELLET_RENEW = 6;
-const PELLET_R = 0.15;
+const PELLET_R = 12 * U;
 const catchers = of("catcher").map((t) => {
   const v = makeEmitter(0xff7a1a);
   const dir = vec3(t.dir);

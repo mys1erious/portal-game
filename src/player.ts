@@ -3,15 +3,17 @@ import RAPIER from "@dimforge/rapier3d-compat";
 
 // Source engine movement in Hammer units (Valve: 16 units = 1 ft), converted to metres.
 // Values from Source SDK 2013 (gamerules.cpp hulls, movevars_shared.cpp cvars, gamemovement.h
-// jump height). Walk speed is Half-Life 2's run speed (hl2_normspeed 190); Portal 1's own value
-// isn't published.
+// jump height). Walk speed 150: Portal's hl2_walkspeed (gamerconfig.eu cvar dump); HL2's player
+// code forces walking without the HEV suit, and Portal has none (wiki.sourceruns.org). Air
+// acceleration 15 with a 60-unit wish cap: what speedrunners' TAS tools use for Portal
+// (wiki.sourceruns.org, Source Pause Tool).
 export const U = 0.01905;
-const SPEED = 190 * U;
+const SPEED = 150 * U;
 const ACCEL = 10; // sv_accelerate
 const FRICTION = 4; // sv_friction
 const STOP_SPEED = 100 * U; // sv_stopspeed
-const AIR_ACCEL = 10; // sv_airaccelerate
-const AIR_CAP = 30 * U; // GetAirSpeedCap
+const AIR_ACCEL = 15; // Portal's effective sv_airaccelerate
+const AIR_CAP = 60 * U; // Portal's air wish-speed cap
 export const GRAVITY = 600 * U; // sv_gravity
 const JUMP = Math.sqrt(2 * GRAVITY * 21 * U); // GAMEMOVEMENT_JUMP_HEIGHT 21
 const MAX_VEL = 3500 * U; // sv_maxvelocity, per axis
@@ -152,7 +154,7 @@ export class Player {
       }
       this.accelerate(dir, wishspeed, wishspeed, ACCEL * wishspeed * h);
     } else {
-      // Source AirAccelerate: only the speed along the wish direction is capped (0.57 m/s), so
+      // Source AirAccelerate: only the speed along the wish direction is capped (1.14 m/s), so
       // holding forward adds little, but sideways and backward input steers and brakes hard.
       this.accelerate(dir, wishspeed, Math.min(wishspeed, AIR_CAP), AIR_ACCEL * wishspeed * h);
     }
