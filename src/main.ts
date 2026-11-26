@@ -900,6 +900,10 @@ const buttons = of("button").map((t) => {
   const b = makeButton();
   b.group.position.set(...t.p);
   scene.add(b.group);
+  // the plate is solid at its pressed height, so a cube rests on it instead of in it
+  world.createCollider(
+    RAPIER.ColliderDesc.cylinder(0.07, 0.78).setTranslation(t.p[0], t.p[1] + 0.07, t.p[2]),
+  );
   return { t, at: vec3(t.p), ...b, down: false };
 });
 
@@ -992,6 +996,9 @@ let gunLevel: 0 | 1 | 2 = L.gun ?? 2;
 const gunPickups = of("gun").map((t) => {
   const stand = makePedestal().group;
   stand.position.set(...t.p);
+  world.createCollider(
+    RAPIER.ColliderDesc.cuboid(0.15, 0.5, 0.15).setTranslation(t.p[0], t.p[1] + 0.5, t.p[2]),
+  );
   const g = makeGun().group;
   g.scale.setScalar(0.8);
   g.position.set(t.p[0], t.p[1] + 1.15, t.p[2]);
@@ -1219,9 +1226,11 @@ const catchers = of("catcher").map((t) => {
   v.group.position.set(...t.p);
   v.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
   scene.add(v.group);
-  const at = vec3(t.p).addScaledVector(dir, 0.1);
+  // the drawn disc: 1.2 m across, standing 0.17 m off its surface
   const c = world.createCollider(
-    RAPIER.ColliderDesc.cuboid(0.4, 0.4, 0.4).setTranslation(at.x, at.y, at.z),
+    RAPIER.ColliderDesc.cuboid(0.45, 0.17, 0.45)
+      .setTranslation(...t.p)
+      .setRotation(v.group.quaternion),
   );
   return { t, v, handle: c.handle };
 });
