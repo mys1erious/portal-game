@@ -794,12 +794,13 @@ const of = <K extends Thing["kind"]>(k: K) => things.filter((t): t is Of<K> => t
 // fizzles. ----------------------------------------------------------------------------------
 // 40 units/s unless the level says: the scaffold speed in Valve's wiki tutorial "Creating a
 // moving platform"; no source gives Valve's map values. The 1.5 s end pause is our judgement.
+// Fixed bodies we move by hand, not kinematic ones: rapier 0.21's character controller can't
+// move at all while it touches a kinematic body (stalls at its iteration cap). So whatever
+// rests on top (you, cubes) is carried along in stepMovers.
 const movers = of("mover").map((d) => {
   const a = vec3(d.a);
   const b = vec3(d.b);
-  const body = world.createRigidBody(
-    RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(a.x, a.y, a.z),
-  );
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(a.x, a.y, a.z));
   const half = new THREE.Vector3(...d.s).multiplyScalar(0.5);
   const collider = world.createCollider(RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z), body);
   const host = { center: a.clone(), half, portal: !!d.portal };
@@ -832,7 +833,17 @@ function stepMovers(h: number): void {
     m.pos.lerpVectors(m.a, m.b, m.t);
     if (m.pos.equals(prev)) continue;
     const delta = m.pos.clone().sub(prev);
-    m.body.setNextKinematicTranslation(m.pos);
+    m.body.setTranslation(m.pos, true);
+    for (const q of props) {
+      const at = vec(q.body.translation());
+      if (q.kind !== "cube" || q.gone || held === q) continue;
+      if (
+        Math.abs(at.x - prev.x) < d.s[0] / 2 &&
+        Math.abs(at.z - prev.z) < d.s[2] / 2 &&
+        Math.abs(at.y - prev.y - d.s[1] / 2 - 0.25) < 0.15
+      )
+        q.body.setTranslation(at.add(delta), true);
+    }
     m.host.center.copy(m.pos);
     portals.forEach((p, i) => p.host === m.collider.handle && closePortal(i, true));
     const p = player.position;
@@ -858,9 +869,7 @@ const doors = of("door").map((t) => {
   const v = makeDoor(t.box.s);
   v.group.position.set(...t.box.p);
   scene.add(v.group);
-  const body = world.createRigidBody(
-    RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(...t.box.p),
-  );
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(...t.box.p)); // see movers
   world.createCollider(
     RAPIER.ColliderDesc.cuboid(...(t.box.s.map((s) => s / 2) as [number, number, number])),
     body,
@@ -873,11 +882,8 @@ function stepDoors(h: number): void {
     const was = d.rise;
     d.rise = THREE.MathUtils.clamp(d.rise + (allOn(d.t.on) ? 4 : -4) * h, 0, d.top);
     if ((was === 0 && d.rise > 0) || (was === d.top && d.rise < d.top)) sfx.door();
-    d.body.setNextKinematicTranslation({
-      x: d.t.box.p[0],
-      y: d.t.box.p[1] + d.rise,
-      z: d.t.box.p[2],
-    });
+    if (d.rise !== was)
+      d.body.setTranslation({ x: d.t.box.p[0], y: d.t.box.p[1] + d.rise, z: d.t.box.p[2] }, true);
   }
 }
 
@@ -1311,7 +1317,6 @@ function step(): void {
   stepProps();
   stepTurrets(STEP);
   stepSwitches(STEP);
-  stepLevelPortals();
   stepMovers(STEP);
   stepDoors(STEP);
   stepRockets(STEP);
@@ -1347,7 +1352,9 @@ function step(): void {
 
   // walking through a grill fizzles both your portals
   const nowInGrill = inGrill(player.position, 0.4);
-  if (nowInGrill && !playerInGrill) for (const i of [0, 1]) closePortal(i, true);
+  // (only yours: a portal the chamber placed stays, it would never reopen)
+  if (nowInGrill && !playerInGrill)
+    for (const i of [0, 1]) if (!levelPortals.some((lp) => lp.t.color === i)) closePortal(i, true);
   playerInGrill = nowInGrill;
 
   const before = props.map((p) => vec(p.body.translation()));
@@ -1361,6 +1368,7 @@ function step(): void {
   }
   world.step(events, hooks);
   events.clear();
+  stepLevelPortals(); // after world.step: rapier's ray queries only see colliders once stepped
   travelProps(before);
 
   stepIncinerators();
