@@ -271,7 +271,7 @@ test("Keeper: climb on the cube, shield with it, lifts, button room, incinerator
 test("Keeper: without the cube, the hall's pellet kills you", async ({ page }) => {
   stepsPerFrame(6);
   const errors = await start(page, await levelNo(page, "Keeper"));
-  await page.evaluate(([x, y, z]) => game.placeEye(x!, y!, z!), m(9, 1.75, 0));
+  await page.evaluate(([x, y, z]) => game.placeEye(x!, y!, z!), m(8, 1.75, 0));
   await play(page, (s) => s.deaths > 0, 1500);
   expect(errors).toEqual([]);
 });
