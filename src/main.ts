@@ -969,7 +969,6 @@ function openAt(i: number, spot: { p: V3; n: V3 }): void {
 }
 
 function stepLevelPortals(): void {
-  if (time.value < 1.5 * STEP) return; // rapier's ray casts see colliders only after a world.step
   for (const lp of levelPortals) {
     const { t } = lp;
     const want = !allOn(t.on)
@@ -1354,7 +1353,9 @@ function step(): void {
     player.look(f.applyMatrix3(new THREE.Matrix3().setFromMatrix4(t.m))); // roll dropped: stay upright
     player.grounded = false;
   }
-  if (L.gooY !== undefined && player.position.y - player.feet < L.gooY) die();
+  // goo kills on touch, unless you're going into a portal mouth (feet dip before you teleport)
+  const inMouth = passThrough(player.position).size > 0;
+  if (L.gooY !== undefined && !inMouth && player.position.y - player.feet < L.gooY) die();
 
   // walking through a grill fizzles both your portals
   const nowInGrill = inGrill(player.position, 0.4);
