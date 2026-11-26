@@ -83,9 +83,9 @@ describe("placePortal", () => {
   });
 
   test("fails only when no side of the other portal fits on the panel", () => {
-    const tight = new Vector3(1.4, 1.4, 0.25); // 2.8 x 2.8 panel: room for one portal
-    const a = placePortal(new Vector3(-1, 4, -8), n, wall.c, tight, view, null)!;
-    expect(placePortal(new Vector3(0.5, 4, -8), n, wall.c, tight, view, a)).toBeNull();
+    const tight = new Vector3(1.1, 1.3, 0.25); // 2.2 x 2.6 panel: room for one portal
+    const a = placePortal(new Vector3(-0.5, 4, -8), n, wall.c, tight, view, null)!;
+    expect(placePortal(new Vector3(0.4, 4, -8), n, wall.c, tight, view, a)).toBeNull();
   });
 
   test("floor portal's top points where the player looks", () => {
@@ -122,11 +122,11 @@ describe("fitInOpening", () => {
   const floor = frames.find(([n]) => n === "floor")![1];
 
   test("a standing body coming out low on a wall portal is lifted clear of the rim", () => {
-    const pos = wall.center.clone().add(new Vector3(0.1, -0.6, 0.3));
+    const pos = wall.center.clone().add(new Vector3(0.1, -0.6, 0.25));
     fitInOpening(wall, pos, 0.8, 0.3);
     expect(pos.y - 0.8).toBeGreaterThan(wall.center.y - PORTAL_H / 2); // feet above the sill
     expect(pos.x).toBeCloseTo(wall.center.x + 0.1); // distance out of the wall kept
-    expect(pos.z).toBeCloseTo(wall.center.z + 0.3); // sideways is within room: kept
+    expect(pos.z).toBeCloseTo(wall.center.z + 0.25); // sideways is within room: kept
   });
 
   test("a body already inside the opening is not moved", () => {

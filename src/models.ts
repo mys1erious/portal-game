@@ -13,7 +13,10 @@ const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 
 };
 
 /** 0.5 m weighted cube: `body` is its own material so the grill can darken it. */
-export function makeCube(): { group: THREE.Group; body: THREE.MeshStandardMaterial } {
+export function makeCube(trim = 0x8fd3ff): {
+  group: THREE.Group;
+  body: THREE.MeshStandardMaterial;
+} {
   const body = white.clone();
   const g = new THREE.Group();
   g.add(mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), body));
@@ -29,7 +32,7 @@ export function makeCube(): { group: THREE.Group; body: THREE.MeshStandardMateri
         g.add(mesh(new THREE.BoxGeometry(...size), dark, ...(p as [number, number, number])));
       }
   // a lit square on every face
-  const light = glow(0x8fd3ff);
+  const light = glow(trim);
   for (const n of [
     [1, 0, 0],
     [-1, 0, 0],
@@ -308,4 +311,42 @@ export function makeDropper(): THREE.Group {
     ),
   );
   return g;
+}
+
+/** Pedestal button of our own design: a slim dark post with a round red cap, 1 m tall. */
+export function makePedestal(): { group: THREE.Group; set(on: boolean): void } {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.06, 24), dark, 0, 0.03, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.86, 16), white, 0, 0.46, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.08, 24), dark, 0, 0.92, 0));
+  const cap = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.4 });
+  g.add(mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.05, 24), cap, 0, 0.98, 0));
+  return { group: g, set: (on) => void cap.color.set(on ? 0x2ecc71 : 0xc0392b) };
+}
+
+/**
+ * Rocket turret of our own design: a dark ceiling or floor mount with a white launch tube on a
+ * yoke and a lock-on laser. `aim` turns the tube (world direction); `set` shows lock state.
+ */
+export function makeRocketTurret(): {
+  group: THREE.Group;
+  head: THREE.Group;
+  set: (state: "idle" | "locking" | "fire") => void;
+} {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.CylinderGeometry(0.35, 0.45, 0.3, 24), dark, 0, -0.45, 0));
+  g.add(mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 12), dark, 0, -0.2, 0));
+  const head = new THREE.Group();
+  head.add(mesh(new THREE.BoxGeometry(0.34, 0.3, 0.5), white));
+  const tube = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.7, 16), dark, 0, 0, 0.25);
+  tube.rotation.x = Math.PI / 2;
+  head.add(tube);
+  const eye = glow(0x8a1a10);
+  head.add(mesh(new THREE.CircleGeometry(0.06, 16), eye, 0.12, 0.06, 0.251));
+  g.add(head);
+  return {
+    group: g,
+    head,
+    set: (st) => eye.color.set(st === "fire" ? 0xffffff : st === "locking" ? 0xff2a1a : 0x8a1a10),
+  };
 }

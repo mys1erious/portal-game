@@ -15,7 +15,12 @@ export type State = {
   complete: boolean;
   deaths: number;
   caught: boolean;
-  pellet: number[] | null;
+  pellets: (number[] | null)[];
+  signals: Record<string, boolean>;
+  movers: number[][];
+  doors: boolean[];
+  gun: number;
+  rockets: number;
   portals: (number[] | null)[];
   shots: number;
   bursts: number;
@@ -25,7 +30,6 @@ export type State = {
   health: number;
   crouching: boolean;
   buttons: boolean[];
-  platforms: number[][];
 };
 export type Input = { forward?: number; right?: number; jump?: boolean; crouch?: boolean };
 type Game = {
@@ -41,6 +45,10 @@ type Game = {
 declare const game: Game;
 
 export const state = (page: Page) => page.evaluate(() => game.state());
+
+/** Levels are written in grid cells of 64 Hammer units; the game state is in metres. */
+export const CELL = 64 * 0.01905;
+export const m = (...cells: number[]) => cells.map((c) => c * CELL);
 
 /** Opens a level in bot mode and lets the player settle; returns the page errors seen. */
 export async function start(page: Page, level = 1): Promise<string[]> {

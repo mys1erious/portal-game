@@ -1,16 +1,27 @@
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 
-const SPEED = 5;
-const AIR_ACCEL = 12;
-const GRAVITY = 20;
-const JUMP = 7;
-const HALF_HEIGHT = 0.5; // standing: 1.6 m tall
-const CROUCH_HALF = 0.1; // crouched: 0.8 m, under pellets and through low gaps
-const CROUCH_SPEED = 1 / 3; // Source's duck speed multiplier (Portal runs on Source)
-export const RADIUS = 0.3;
-export const EYE = 0.6; // above the capsule center, standing
-const CROUCH_EYE = 0.2;
+// Source engine movement in Hammer units (Valve: 16 units = 1 ft), converted to metres.
+// Values from Source SDK 2013 (gamerules.cpp hulls, movevars_shared.cpp cvars, gamemovement.h
+// jump height). Walk speed is Half-Life 2's run speed (hl2_normspeed 190); Portal 1's own value
+// isn't published.
+export const U = 0.01905;
+const SPEED = 190 * U;
+const ACCEL = 10; // sv_accelerate
+const FRICTION = 4; // sv_friction
+const STOP_SPEED = 100 * U; // sv_stopspeed
+const AIR_ACCEL = 10; // sv_airaccelerate
+const AIR_CAP = 30 * U; // GetAirSpeedCap
+export const GRAVITY = 600 * U; // sv_gravity
+const JUMP = Math.sqrt(2 * GRAVITY * 21 * U); // GAMEMOVEMENT_JUMP_HEIGHT 21
+const MAX_VEL = 3500 * U; // sv_maxvelocity, per axis
+const STEP_H = 18 * U; // sv_stepsize
+export const RADIUS = 16 * U; // the 32 x 32 hull, as a capsule
+const HALF_HEIGHT = 36 * U - RADIUS; // 72 units tall
+const CROUCH_HALF = 18 * U - RADIUS; // 36 units tall
+const CROUCH_SPEED = 1 / 3; // Source's duck speed multiplier
+export const EYE = (64 - 36) * U; // eye 64 units up, above the capsule centre
+const CROUCH_EYE = (28 - 18) * U;
 
 export type Input = { forward: number; right: number; jump: boolean; crouch?: boolean };
 
@@ -21,6 +32,7 @@ export class Player {
   yaw = 0;
   pitch = 0;
   grounded = false;
+  private jumpHeld = false; // Source: no pogo, release to jump again
   crouching = false;
   private readonly kcc: RAPIER.KinematicCharacterController;
 
@@ -32,7 +44,7 @@ export class Player {
         .setSensor(true),
     );
     this.kcc = world.createCharacterController(0.01);
-    this.kcc.enableAutostep(0.3, 0.2, false);
+    this.kcc.enableAutostep(STEP_H, 0.2, false);
     this.kcc.enableSnapToGround(0.3);
   }
 
@@ -97,6 +109,16 @@ export class Player {
     this.pitch = Math.asin(THREE.MathUtils.clamp(f.y, -1, 1));
   }
 
+  /** Source Accelerate(): add speed along `dir` up to `cap`, at most `most` this step. */
+  private accelerate(dir: THREE.Vector3, wishspeed: number, cap: number, most: number): void {
+    if (wishspeed === 0) return;
+    const add = cap - (this.vel.x * dir.x + this.vel.z * dir.z);
+    const a = Math.min(most, add);
+    if (a <= 0) return;
+    this.vel.x += dir.x * a;
+    this.vel.z += dir.z * a;
+  }
+
   step(
     h: number,
     input: Input,
@@ -112,31 +134,45 @@ export class Player {
     if (wish.lengthSq() > 1) wish.normalize();
     if (this.crouching) wish.multiplyScalar(CROUCH_SPEED);
 
+    const wishspeed = wish.length() * SPEED;
+    const dir = wishspeed > 0 ? wish.clone().normalize() : wish;
+    const jump = input.jump && !this.jumpHeld;
+    this.jumpHeld = input.jump;
+    if (this.grounded && jump) {
+      this.vel.y = JUMP; // Source allows a jump while crouched too
+      this.grounded = false;
+    }
     if (this.grounded) {
-      this.vel.x = wish.x * SPEED;
-      this.vel.z = wish.z * SPEED;
-      if (input.jump && !this.crouching) this.vel.y = JUMP;
-    } else {
-      // Air control steers but never brakes speed you got from a portal fling.
-      const before = Math.hypot(this.vel.x, this.vel.z);
-      this.vel.x += wish.x * AIR_ACCEL * h;
-      this.vel.z += wish.z * AIR_ACCEL * h;
-      const after = Math.hypot(this.vel.x, this.vel.z);
-      const cap = Math.max(SPEED, before);
-      if (after > cap) {
-        this.vel.x *= cap / after;
-        this.vel.z *= cap / after;
+      // Source Friction(): speed drops by max(speed, stopspeed) * friction * dt
+      const speed = Math.hypot(this.vel.x, this.vel.z);
+      if (speed > 0) {
+        const k = Math.max(0, speed - Math.max(speed, STOP_SPEED) * FRICTION * h) / speed;
+        this.vel.x *= k;
+        this.vel.z *= k;
       }
+      this.accelerate(dir, wishspeed, wishspeed, ACCEL * wishspeed * h);
+    } else {
+      // Source AirAccelerate: only the speed along the wish direction is capped (0.57 m/s), so
+      // holding forward adds little, but sideways and backward input steers and brakes hard.
+      this.accelerate(dir, wishspeed, Math.min(wishspeed, AIR_CAP), AIR_ACCEL * wishspeed * h);
     }
     this.vel.y -= GRAVITY * h;
+    this.vel.clampScalar(-MAX_VEL, MAX_VEL);
 
     const want = this.vel.clone().multiplyScalar(h);
     this.kcc.computeColliderMovement(this.collider, want, undefined, undefined, solid);
     const m = this.kcc.computedMovement();
     this.position = this.position.add(new THREE.Vector3(m.x, m.y, m.z));
     this.grounded = this.kcc.computedGrounded();
-    // Keep what the world allowed: walls stop you, ceilings end the jump.
-    this.vel.set(m.x / h, m.y / h, m.z / h);
+    // Source ClipVelocity: drop the part of the velocity going into whatever we touched (walls
+    // stop you, ceilings end the jump), keep the rest. Deriving velocity from the computed move
+    // instead loses momentum on frames where the controller resolves a tiny overlap.
+    for (let i = 0; i < this.kcc.numComputedCollisions(); i++) {
+      const n = this.kcc.computedCollision(i)?.normal1; // out of us, toward the obstacle
+      if (!n) continue;
+      const d = this.vel.x * n.x + this.vel.y * n.y + this.vel.z * n.z;
+      if (d > 0) this.vel.sub(new THREE.Vector3(n.x, n.y, n.z).multiplyScalar(d));
+    }
     if (this.grounded && this.vel.y < 0) this.vel.y = 0;
   }
 }

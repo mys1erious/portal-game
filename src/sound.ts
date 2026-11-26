@@ -146,6 +146,19 @@ export const sfx = {
   turretShot: () => noise(0.06, "bandpass", 2500, 1200, 0.15, 1.5),
   turretOff: () => tone(600, 90, 0.7, "square", 0.06),
   land: () => noise(0.12, "lowpass", 400, 100, 0.25),
+  tick: () => tone(1800, 1800, 0.03, "square", 0.05), // pedestal timer
+  gun: () => {
+    tone(200, 800, 0.4, "triangle", 0.12);
+    noise(0.3, "bandpass", 1500, 4000, 0.08, 2);
+  },
+  lock: () => tone(1200, 1200, 0.08, "sine", 0.08), // rocket turret locking on
+  rocket: () => noise(0.6, "bandpass", 600, 200, 0.2, 1),
+  boom: () => {
+    noise(0.9, "lowpass", 900, 60, 0.35);
+    tone(90, 30, 0.8, "sine", 0.3);
+  },
+  glass: () => noise(0.4, "highpass", 4000, 9000, 0.2),
+  burn: () => noise(1.2, "lowpass", 600, 200, 0.2, 1),
   elevator: () => {
     tone(60, 45, 1.6, "sawtooth", 0.06);
     noise(1.6, "lowpass", 300, 120, 0.15);
