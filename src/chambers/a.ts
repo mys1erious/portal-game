@@ -36,6 +36,14 @@ const wake: Level = (() => {
       { kind: "cube", p: [4, 0.5, -3] },
       { kind: "button", id: "b", p: [6, 0, 2] },
       out.door!,
+      // somebody lives here: you
+      { kind: "decor", what: "bed", p: [-10.35, 0, 1.56], yaw: Math.PI },
+      { kind: "decor", what: "table", p: [-9, 0, 1.75], yaw: Math.PI },
+      { kind: "decor", what: "plant", p: [-7.35, 0, 1.6] },
+      { kind: "decor", what: "locker", p: [-11.35, 0, -1.78] },
+      { kind: "decor", what: "mirror", p: [-9.4, 0.98, -2] },
+      { kind: "decor", what: "clock", p: [-9.7, 2.1, 2], yaw: Math.PI },
+      { kind: "decor", what: "camera", p: [-7, 2.55, -1.6], yaw: -Math.PI / 2 },
     ],
   };
 })();

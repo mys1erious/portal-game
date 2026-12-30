@@ -42,10 +42,16 @@ const finished = async (page: Page, errors: string[]) => {
 const pistonX = (s: State, i: number) => s.movers[i]![0]! / CELL;
 const pistonY = (s: State, i: number) => s.movers[i]![1]! / CELL;
 
-test("Breakout: fling off the catwalk, time the pistons, ride the column", async ({ page }) => {
+test("Breakout: off the ride, fling off the catwalk, time the pistons, ride the column", async ({
+  page,
+}) => {
   test.setTimeout(400_000);
   const errors = await start(page, await levelNo(page, "Breakout"));
   stepsPerFrame(6);
+  await ride(page);
+  await toward(page, -3, 13, (s) => s.pos[1]! > 8.3 * CELL && s.grounded); // off through the wall
+  await to(page, 0, 4.5);
+  await to(page, 0, 1);
   await to(page, 0.4, -6.5); // along the catwalk, to its edge
   await shootOk(page, 1, m(-4, 9.75, -8)); // high on the far wall
   await shootOk(page, 0, m(2.25, 2, -6.5)); // the island below
@@ -74,6 +80,33 @@ test("Breakout: fling off the catwalk, time the pistons, ride the column", async
   await to(page, 10, -30);
   await toward(page, 10, -38, (s) => s.complete);
   await finished(page, errors);
+});
+
+/** Breakout: opens the way out, steps on the platform and lets it carry you beside the wall. */
+async function ride(page: Page) {
+  await shootOk(page, 1, m(2.4, 9, 3.5)); // beside the door above the fire
+  await to(page, -0.45, 21);
+  await play(page, (s) => rideZ(s) < 15, 1200);
+  await shootOk(page, 0, m(-1.5, 5, 13));
+  await play(page, (s) => rideZ(s) < 13.6, 1200);
+}
+const rideZ = (s: State) => s.movers[4]![2]! / CELL;
+
+test("Breakout: the ride ends in the fire, and starts again; the door is a checkpoint", async ({
+  page,
+}) => {
+  await start(page, await levelNo(page, "Breakout"));
+  stepsPerFrame(6);
+  await to(page, -0.45, 21);
+  let s = await play(page, (s) => s.deaths > 0, 2400);
+  expect(near(s.pos, 1, 24.5, 1)).toBe(true);
+  await play(page, (s) => rideZ(s) > 20.9, 60);
+  // past the door you start at the door
+  await placeEye(page, 0, 9.5, 4.5);
+  await to(page, 0, 1);
+  await toward(page, -3, -4, (s) => s.deaths > 1);
+  s = await state(page);
+  expect(near(s.pos, 0, 2, 1)).toBe(true);
 });
 
 test("Breakout: a piston crushes you", async ({ page }) => {

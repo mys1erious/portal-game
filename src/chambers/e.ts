@@ -43,21 +43,42 @@ const piston = (a: V3, b: V3, speed: number, pause: number): Thing => ({
   crush: true,
 });
 
-// --- "Breakout" (escape parts 1-2): a catwalk high over goo, a fling off it (drop from the
+// --- "Breakout" (escape parts 1-2): a platform carries you into a fire. On the way, open a portal
+// beside the door above the flames and one on the wall you pass, and step through. Then a catwalk
+// high over goo, a fling off it (drop from the
 // catwalk into a floor portal on a low island, out of a high wall portal and over the goo), a
 // corridor of crushing pistons you get past by timing, and a piston column you ride up to the
-// way out. About 17 steps, 20 x 40 cells.
+// way out. The door is a checkpoint. About 21 steps, 20 x 60 cells.
 const breakout: Level = (() => {
   const out = exitWay("z", -32, -1, 10, 9);
   return {
     name: "Breakout",
-    hint: "Fling over the goo, time the pistons",
-    spawn: [0, 9, 2],
+    hint: "Get off the ride, fling over the goo, time the pistons",
+    spawn: [1, 5, 24.5],
     yaw: 0,
     gun: 2,
     gooY: 0.5,
     boxes: [
-      ...room([-4, 16], [0, 14], [-32, 3], {}, ["n", "w"]),
+      // the ride: the dock, a pale wall you pass, the fire, and the door above it
+      ...room([-1.5, 3.5], [0, 11.5], [3.5, 26], {}, ["n", "w"]),
+      ...cutWall("x", -1.5, 1, [3.5, 26], [0, 11.5], [[11.5, 17.5, 4, 6, "portal"]]),
+      ...cutWall(
+        "z",
+        3.5,
+        1,
+        [-1.75, 3.75],
+        [0, 11.5],
+        [
+          [-1, 1, 8, 10.5, "hole"],
+          [1.5, 3.25, 8, 10, "portal"],
+        ],
+      ),
+      slab(-1.5, 3.5, 22, 26, 4, false, 4), // dock
+      slab(-1.5, 3.5, 6, 10, 1, false, 1), // under the fire
+      slab(-1.5, 3.5, 3.5, 6, 8, false, 8), // in front of the door
+      // the hall
+      ...room([-4, 16], [0, 14], [-32, 3], {}, ["n", "w", "s"]),
+      ...cutWall("z", 3, -1, [-4.25, 16.25], [0, 14], [[-1, 1, 8, 10.5, "hole"]]),
       ...cutWall("x", -4, 1, [-32, 3], [0, 14], [[-9, -7, 8.5, 11, "portal"]]), // fling exit
       ...cutWall("z", -32, 1, [-4.25, 16.25], [0, 14], [[9, 11, 9, 11.5, "hole"]]),
       box(0, 4, 1.5, 3, 8, 3), // where you come in
@@ -98,6 +119,20 @@ const breakout: Level = (() => {
         speed: 1.5,
         pause: 2.5,
       },
+      // the ride
+      {
+        kind: "mover",
+        s: [2, 0.25, 2],
+        a: [-0.45, 3.875, 21],
+        b: [-0.45, 3.875, 9],
+        on: ["ride"],
+        speed: 1,
+        pause: 3,
+        reset: true,
+      },
+      { kind: "trigger", id: "ride", box: box(-0.45, 4.6, 21, 1.6, 1, 1.6) },
+      { kind: "incinerator", id: "fire", box: box(1, 3.3, 8, 5, 4.6, 4) },
+      { kind: "trigger", id: "out", box: box(0, 9, 2.5, 2, 2, 2), spawn: [0, 9, 2] },
     ],
   };
 })();
