@@ -31,6 +31,8 @@ export type State = {
   health: number;
   crouching: boolean;
   buttons: boolean[];
+  feet: number[][];
+  steps: number;
 };
 export type Input = { forward?: number; right?: number; jump?: boolean; crouch?: boolean };
 type Game = {
@@ -50,6 +52,21 @@ export const state = (page: Page) => page.evaluate(() => game.state());
 /** Levels are written in grid cells of 64 Hammer units; the game state is in metres. */
 export const CELL = 64 * 0.01905;
 export const m = (...cells: number[]) => cells.map((c) => c * CELL);
+
+/** Opens a level the way a player does, from the title screen, and waits until it runs. */
+export async function playFromTitle(page: Page, name: string): Promise<void> {
+  const n = await levelNo(page, name);
+  await page.goto(`/?level=${n}`);
+  await page.locator("#menu .go").click(); // takes the pointer lock
+  // the first Play of level 1 asks for a style
+  if (n === 1) await page.getByRole("button", { name: "Classic" }).click();
+  await page.locator("#hud").waitFor({ state: "visible" });
+  await page.waitForFunction(
+    (want) => (window as unknown as { game: Game }).game?.state().level === want,
+    n,
+  );
+  await page.waitForFunction(() => document.getElementById("fade")!.style.opacity === "0");
+}
 
 /** A level's number by name, looked up in the page (levels.ts needs a DOM to load). */
 export async function levelNo(page: Page, name: string): Promise<number> {

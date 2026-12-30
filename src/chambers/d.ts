@@ -68,28 +68,33 @@ const lift = (id: string, x: number, z: number, y0: number, y1: number, on: stri
   ] satisfies Thing[];
 
 // --- 16 "Rush" (Portal 15): three parts joined by hallways. (A) A glass wall splits the first
-// room; from the start ledge, fall into a floor portal and fling out of a high wall portal over
-// the glass. A grill hangs across the flight and clears both portals, so on the far side you
-// place them again to reach the ledge out. (B) Two pellet puzzles: one feeds a lift to a balcony,
+// room, too far for one fling: fall from the start ledge into a floor portal, and while you fly out
+// of the wall, open the floor portal again where you come down. The second fall adds to the first
+// and carries you over, onto the ledge out. A grill hangs across the flight and clears both portals,
+// so if you land short you place them again. (B) Two pellet puzzles: one feeds a lift to a balcony,
 // the other a ceiling catcher; the balcony's timed switch opens the door below for a few seconds.
 // (C) A long scaffold run over goo through two hallway doorways, then a lift up to the exit.
-// About 30 steps.
+// Each part is a checkpoint.
 const rush: Level = (() => {
   const out = exitWay("z", 29, 1, 27, 7);
   const holeC: [number, number, number, number, "hole"] = [25.5, 28.5, 2.5, 6, "hole"];
   return {
     name: "Rush",
-    hint: "A grill in mid-air still clears your portals",
-    spawn: [1.5, 7, 0],
+    hint: "Fall twice: the second fling starts as fast as the first one ended",
+    spawn: [1.5, 3.5, 0],
     yaw: -Math.PI / 2,
     gooY: -1,
     boxes: [
       // A: the fling room, split by glass
       ...room([0, 18], [0, 10], [-4, 4], {}, ["w", "n", "e", "floor"]),
-      slab(0, 3, -4, 4, 6, false, 6), // start ledge
-      ...cutSlab(3, 18, -4 - T, 4 + T, 0, [[3.5, 5.5, -1, 1, "portal"]]),
-      ...cutWall("x", 0, 1, [-4, 4], [0, 10], [[-1, 1, 6.5, 8.5, "portal"]]),
-      ...cutWall("z", -4, 1, [-T, 18 + T], [0, 10], [[10, 12, 0, 2, "portal"]]),
+      slab(0, 3, -4, 4, 2.5, false, 2.5), // start ledge
+      // the panel you fall on, and the one you come down on
+      ...cutSlab(3, 18, -4 - T, 4 + T, 0, [
+        [3.5, 5.75, -1.5, 1.5, "portal"],
+        [6.5, 11.5, -1.5, 1.5, "portal"],
+      ]),
+      ...cutWall("x", 0, 1, [-4, 4], [0, 10], [[-1, 1, 3, 5, "portal"]]),
+      ...cutWall("z", -4, 1, [-T, 18 + T], [0, 10], [[13, 15, 0, 2, "portal"]]),
       ...cutWall(
         "x",
         18,
@@ -97,12 +102,12 @@ const rush: Level = (() => {
         [-4, 4],
         [0, 10],
         [
-          [-3.5, -1.5, 3.5, 5.5, "portal"],
+          [-3.5, -1.5, 4.5, 7.5, "portal"],
           [1, 3, 3, 5.5, "hole"],
         ],
       ),
-      glass(wall("x", 6, 1, [-4, 4], [0, 3])),
-      slab(15, 18, -4, 4, 3, false, 3), // the ledge out
+      glass(wall("x", 12, 1, [-4, 4], [0, 4])),
+      slab(15.5, 18, -4, 4, 3, false, 3), // the ledge out
       ...hallX(18, 21, 2, 3),
       // B: two pellets, a lift, the balcony switch
       ...room([21, 33], [3, 10], [-4, 8], {}, ["w", "e", "s", "floor"]),
@@ -143,9 +148,16 @@ const rush: Level = (() => {
       ...cutWall("z", 29, -1, [25 - T, 29 + T], [-2, 10], [[26, 28, 7, 9.5, "hole"]]),
       ...out.boxes,
     ],
-    grills: [{ p: [8, 5, 0], s: [0.05, 10, 8] }, out.grill],
+    grills: [{ p: [12.6, 5, 0], s: [0.05, 10, 8] }, out.grill],
     exit: out.exit,
     things: [
+      {
+        kind: "trigger",
+        id: "a",
+        box: { p: [19.5, 4.25, 2], s: [2, 2.5, 2] },
+        spawn: [19.5, 4, 2],
+      },
+      { kind: "trigger", id: "b", box: { p: [27, 4, 10], s: [4, 2, 2] }, spawn: [27, 4, 9.5] },
       { kind: "launcher", p: [24, 5.5, -4], dir: [0, 0, 1] },
       { kind: "catcher", id: "c1", p: [21, 5.5, -2], dir: [1, 0, 0] },
       { kind: "launcher", p: [33, 8.5, 0], dir: [-1, 0, 0] },

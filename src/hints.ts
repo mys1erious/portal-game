@@ -1,20 +1,37 @@
-// On-screen key hints, as Portal does them: its eight `env_hudhint` messages (portal_english.txt),
-// shown by the same triggers and timers as Valve's maps (entity lumps of testchmb_a_00/01/04/07/11).
-// A hint fades after 10 s (HudAnimations "HintMessageShow"); repeating ones come back every 12 s
-// until you do the thing.
+import { COLOR_NAMES, type Action, type Settings } from "./settings";
+
+// On-screen key hints: which key does what, shown the first time you need it. A hint fades after
+// 10 s; repeating ones come back every 12 s until you do the thing.
 
 export type Hint = "move" | "jump" | "use" | "drop" | "switch" | "duck" | "blue" | "orange";
 
-export const HINT_TEXT: Record<Hint, [key: string, text: string]> = {
-  move: ["W A S D", "TO MOVE"],
-  jump: ["SPACE", "TO JUMP"],
-  use: ["E", "TO PICK UP AN OBJECT"],
-  drop: ["E", "TO DROP AN OBJECT"],
-  switch: ["E", "TO USE"],
-  duck: ["CTRL", "TO CROUCH"],
-  blue: ["LEFT CLICK", "TO PLACE THE BLUE PORTAL"],
-  orange: ["RIGHT CLICK", "TO PLACE THE ORANGE PORTAL"],
-};
+/** The controls a hint names ("left"/"right mouse": its buttons) and what they do. */
+export function hintText(
+  h: Hint,
+  { style, colors }: Pick<Settings, "style" | "colors">,
+): [keys: (Action | "left mouse" | "right mouse")[], text: string] {
+  const [a, b] = COLOR_NAMES[colors];
+  const lab = style === "classic";
+  const noun = lab ? "portal" : "door";
+  switch (h) {
+    case "move":
+      return [["forward", "left", "back", "right"], "Move"];
+    case "jump":
+      return [["jump"], "Jump"];
+    case "use":
+      return [["use"], "Pick up"];
+    case "drop":
+      return [["use"], "Put down"];
+    case "switch":
+      return [["use"], lab ? "Press the button" : "Ring the bell"];
+    case "duck":
+      return [["crouch"], "Crouch"];
+    case "blue":
+      return [["left mouse"], `Open the ${a} ${noun}`];
+    case "orange":
+      return [["right mouse"], `Open the ${b} ${noun}`];
+  }
+}
 
 export const SHOW_FOR = 10;
 export const REPEAT = 12;

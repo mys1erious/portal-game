@@ -16,6 +16,7 @@ import {
 
 declare const game: {
   use(): void;
+  fire(i: number): boolean;
   sim(n: number, input?: Input): void;
   view(yaw: number, pitch: number): void;
   placeEye(x: number, y: number, z: number): void;
@@ -64,23 +65,36 @@ async function finish(page: Page, errors: string[]) {
   expect(errors).toEqual([]);
 }
 
-test("Rush: fling over the glass, re-portal past the grill, two pellets, rush, ride", async ({
+test("Rush: a double fling over the glass, re-portal past the grill, two pellets, rush, ride", async ({
   page,
 }) => {
   test.setTimeout(600_000);
   stepsPerFrame(6);
   const errors = await start(page, await levelNo(page, "Rush"));
-  // A: fling from the ledge over the glass; the grill in the flight clears both portals
-  await shootOk(page, 1, m(0, 7.5, 0));
-  await to(page, 3.5, 0, (s) => s.pos[0]! > 2.75 * CELL); // the edge, to see the floor below
-  await shootOk(page, 0, m(5.3, 0, 0)); // the far end of the panel: it fits the portal in
-  await to(page, 5, 0, (s) => s.pos[0]! > 3.05 * CELL && !s.grounded); // off the edge
-  let s = await play(page, (s) => s.pos[0]! > 9 * CELL && s.grounded, 900);
+  // A: one fling lands short of the glass
+  await fling(page);
+  let s = await play(page, (s) => s.grounded, 900);
+  expect(s.pos[0]! / CELL).toBeGreaterThan(6);
+  expect(s.pos[0]! / CELL).toBeLessThan(11.5);
+  // back up through the wall portal, and this time open the floor again on the way down
+  await shootOk(page, 0, m(4.8, 0, 0));
+  await to(page, 4.8, 0, (s) => s.pos[0]! < 3 * CELL && s.grounded);
+  await fling(page);
+  s = await play(page, (s) => s.pos[0]! > 3 * CELL, 240);
+  const [px, py, pz] = s.pos as [number, number, number];
+  const t = (s.vel[1]! + Math.sqrt(s.vel[1]! ** 2 + 2 * 11.43 * py)) / 11.43; // until you are down
+  await aimAt(page, [px + s.vel[0]! * t, 0, pz + s.vel[2]! * t]);
+  expect(await page.evaluate(() => game.fire(0))).toBe(true);
+  // over the glass onto the ledge; the grill in the flight clears both portals
+  s = await play(page, (s) => s.pos[0]! > 13 * CELL && s.grounded, 900);
+  expect(feet(s)).toBeGreaterThan(2.9);
   expect(s.portals).toEqual([null, null]);
-  await to(page, 10, 1);
-  await shootOk(page, 0, m(11, 1, -4));
-  await shootOk(page, 1, m(18, 4.5, -2.5));
-  await to(page, 11, -5, (s) => y(s) > 2.5);
+  // as if you had landed short: the two panels on this side lead up too
+  await to(page, 14, 1, (s) => s.grounded && feet(s) < 0.1);
+  await to(page, 13.4, 1);
+  await shootOk(page, 0, m(14, 1, -4));
+  await shootOk(page, 1, m(18, 6.4, -2.5));
+  await to(page, 14, -5, (s) => y(s) > 2.5);
   await to(page, 17, 2);
   await to(page, 23, 2);
   // B: pellet one feeds the lift, pellet two the ceiling catcher
@@ -109,6 +123,16 @@ test("Rush: fling over the glass, re-portal past the grill, two pellets, rush, r
   s = await to(page, 27, 33, (s) => s.complete);
   await finish(page, errors);
 });
+
+/** Rush: off the start ledge into the floor portal, out of the wall behind it. */
+async function fling(page: Page) {
+  await to(page, 1.5, 0);
+  await shootOk(page, 1, m(0, 4, 0));
+  await to(page, 3.5, 0, (s) => s.pos[0]! > 2.75 * CELL); // the edge, to see the floor below
+  await shootOk(page, 0, m(4.8, 0, 0));
+  await to(page, 5, 0, (s) => s.pos[0]! > 3.05 * CELL && !s.grounded); // off the edge
+  await play(page, (s) => s.pos[0]! < 2 * CELL, 400);
+}
 
 /** Faces cell (x, z) from where you stand and lets go of what you carry; waits for `wait`. */
 async function dropAt(page: Page, x: number, z: number, wait: (s: State) => boolean) {

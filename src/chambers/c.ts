@@ -333,7 +333,7 @@ const courier: Level = (() => {
 
 /**
  * Portal 14: platforms rising and sinking over goo (ride one, step to the next as it passes),
- * the cube upstairs, the button room below it, then a pellet circuit that lets the victory lift
+ * the cube upstairs on a shelf only a portal reaches, the button room below it, then a pellet circuit that lets the victory lift
  * rise. 4 stages. As in Portal, a fling onto the lift from the high panel is left possible.
  */
 const ascent: Level = (() => {
@@ -352,14 +352,25 @@ const ascent: Level = (() => {
     yaw: -Math.PI / 2,
     gooY: -1.5,
     boxes: [
-      wall("z", -3, 1, [0, 36], [-3, 9]),
-      ...cutWall("z", 3, -1, [0, 36], [-3, 9], [[28, 30, 1, 3, "portal"]]),
+      ...cutWall("z", -3, 1, [0, 36], [-3, 9], [[13, 15, 3, 5, "portal"]]),
+      ...cutWall(
+        "z",
+        3,
+        -1,
+        [0, 36],
+        [-3, 9],
+        [
+          [16, 18, 5, 7, "portal"],
+          [28, 30, 1, 3, "portal"],
+        ],
+      ),
       wall("x", 0, 1, [-3, 3], [-3, 9]),
       slab(0, 36, -3, 3, 9.25),
       // goo hall: start ledge, pit, the upper floor with the cube
       solid(0, 3, -3, 0, -3, 3),
       slab(3, 11, -3, 3, -3),
       solid(11, 18, -3, 3, -3, 3),
+      solid(16, 18, 3, 5, 1, 3), // the shelf
       // button room, its door into the pellet room; a white panel above the door
       slab(18, 25.75, -3, 3, 0),
       ...cutWall(
@@ -384,7 +395,7 @@ const ascent: Level = (() => {
       lift(4.5, 0, 2),
       lift(7, 2, 0),
       lift(9.5, 1, 3),
-      { kind: "cube", p: [16, 3.5, 1.5] },
+      { kind: "cube", p: [16.6, 5.5, 1.6] },
       { kind: "button", id: "btn", p: [22, 0, -1.5] },
       { kind: "door", box: { p: [25.875, 1, 0], s: [0.25, 2, 2] }, on: ["btn"] },
       { kind: "launcher", p: [29, 2, -3], dir: [0, 0, 1] },
