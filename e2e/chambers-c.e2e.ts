@@ -291,8 +291,11 @@ test("Ascent (Portal 14): passing platforms, cube upstairs, button, pellet lift"
   await play(page, (st) => top(st, 2) > 2.95, 2400);
   let s = await go(page, 12.5, 0);
   expect(s.pos[1]! / CELL).toBeGreaterThan(3);
-  // the cube upstairs, down to the button room
-  await go(page, 15.2, 1.5, 0.3);
+  // the cube up on its shelf: in by the wall, out above it; then down to the button room
+  await go(page, 13.5, -1.5, 0.3);
+  await shootOk(page, 1, m(17, 6, 3));
+  await shootOk(page, 0, m(14, 4, -3));
+  await walk(page, 14 * CELL, -4 * CELL, (st) => st.pos[1]! > 5.3 * CELL && st.grounded);
   await carryTo(page, 0, 22, -1.5);
   await play(page, (st) => st.doors[0] === true, 300);
   // the pellet: blue where it hits, orange high above the door, facing the catcher

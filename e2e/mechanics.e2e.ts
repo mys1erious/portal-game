@@ -59,3 +59,33 @@ test("a cube in a grill dissolves and a new one drops in", async ({ page }) => {
   expect(Math.hypot(s.cube[0]! - hx!, s.cube[2]! - hz!)).toBeLessThan(0.5); // at its dropper
   expect(errors).toEqual([]);
 });
+
+test("your feet stay where they land, whichever way you walk", async ({ page }) => {
+  await sandbox(page);
+  await expect.poll(async () => (await state(page)).feet.length).toBe(2);
+  const ways = { ahead: { forward: 1 }, left: { right: -1 }, back: { forward: -1 }, slant: { forward: 1, right: 1 }, crouched: { forward: 1, crouch: true } }; // prettier-ignore
+  for (const [name, input] of Object.entries(ways)) {
+    const seen = await page.evaluate((input) => {
+      const g = game as unknown as { placeEye(...p: number[]): void; view(a: number, b: number): void; sim(n: number, i: object): void; state(): { feet: number[][]; vel: number[]; steps: number } }; // prettier-ignore
+      g.sim(60, { crouch: false });
+      g.placeEye(0, 1.2, 0);
+      g.view(0.4, 0);
+      g.sim(90, input);
+      const track = Array.from({ length: 101 }, () => (g.sim(1, input), g.state().feet));
+      const { vel } = g.state();
+      return { track, speed: Math.hypot(vel[0]!, vel[2]!), steps: g.state().steps };
+    }, input);
+    const { track, speed } = seen;
+    const floor = Math.min(...track.flat().map((f) => f[1]!));
+    const slides: number[] = []; // of every foot that is on the floor
+    for (let i = 1; i < track.length; i++)
+      for (const k of [0, 1]) {
+        const [a, b] = [track[i - 1]![k]!, track[i]![k]!];
+        if (Math.max(a[1]!, b[1]!) < floor + 0.025)
+          slides.push((Math.hypot(b[0]! - a[0]!, b[2]! - a[2]!) * 120) / speed);
+      }
+    slides.sort((a, b) => a - b);
+    expect(slides.length, `${name}: moments a foot is on the floor`).toBeGreaterThan(25);
+    expect(slides[slides.length >> 1], `${name}: slide, of your speed`).toBeLessThan(0.15);
+  }
+});

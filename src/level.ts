@@ -1,6 +1,4 @@
 import * as THREE from "three";
-import RAPIER from "@dimforge/rapier3d-compat";
-import { metalPlates, whiteTiles, worldUVs } from "./textures";
 import type { Hint } from "./hints";
 
 // Levels are data. They are written in grid cells of 64 Hammer units (Portal's wall-panel
@@ -14,11 +12,15 @@ export type V3 = [number, number, number];
 /** Axis-aligned box: center, full size, and whether portals stick to it. */
 export type Box = { p: V3; s: V3; portal?: boolean; glass?: boolean }; // glass: solid, see-through
 
+/** Furniture (decor.ts). */
+export type DecorKind = "bed" | "table" | "locker" | "plant" | "clock" | "camera" | "mirror";
+
 export type Thing =
+  | { kind: "decor"; what: DecorKind; p: V3; yaw?: number } // yaw 0 faces +z
   | { kind: "cube"; p: V3; keep?: boolean } // keep: the one cube you bring all the way (no dropper)
   | { kind: "button"; id: string; p: V3 } // floor button: on while weighted
   | { kind: "pedestal"; id: string; p: V3; time: number } // press E: on for `time` s, ticking
-  | { kind: "trigger"; id: string; box: Box } // on for good once you walk in
+  | { kind: "trigger"; id: string; box: Box; spawn?: V3 } // on for good once you walk in; from then on you start again at `spawn`
   | { kind: "launcher"; p: V3; dir: V3; on?: string[] } // fires energy pellets along `dir`
   | { kind: "catcher"; id: string; p: V3; dir: V3 } // `dir`: where its mouth faces; on once fed
   | { kind: "door"; box: Box; on: string[] } // rises while on
@@ -33,6 +35,7 @@ export type Thing =
       pause?: number; // seconds at each end (shuttle)
       portal?: boolean; // takes portals (a portal on it fizzles when it moves)
       crush?: boolean; // kills you if it closes on you
+      reset?: boolean; // back at a when you die, and waits there for `pause`
     }
   | {
       kind: "portal"; // a portal the level opens itself
@@ -201,48 +204,8 @@ const LENGTHS = new Set(["p", "s", "a", "b", "spawn", "gooY", "speed"]);
 
 export const vec3 = (v: V3) => new THREE.Vector3(...v);
 
-export type Host = { center: THREE.Vector3; half: THREE.Vector3; portal: boolean };
-
-const edges = new THREE.LineBasicMaterial({ color: 0x24272c });
-const glassMat = new THREE.MeshStandardMaterial({
-  color: 0xbfe6ff,
-  transparent: true,
-  opacity: 0.18,
-  roughness: 0.05,
-  depthWrite: false,
-});
-
-export function boxMesh(b: Box, material: THREE.Material, tiled = false): THREE.Mesh {
-  const geo = new THREE.BoxGeometry(...b.s);
-  if (tiled) worldUVs(geo, new THREE.Vector3(...b.p));
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.position.set(...b.p);
-  mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edges));
-  return mesh;
-}
-
-/** Builds meshes and fixed colliders; returns collider handle -> box, for the portal gun. */
-export function buildLevel(
-  level: Level,
-  scene: THREE.Scene,
-  world: RAPIER.World,
-): Map<number, Host> {
-  const hosts = new Map<number, Host>();
-  for (const b of level.boxes) {
-    scene.add(
-      b.glass ? boxMesh(b, glassMat) : boxMesh(b, b.portal ? whiteTiles : metalPlates, true),
-    );
-    const half = new THREE.Vector3(...b.s).multiplyScalar(0.5);
-    const c = world.createCollider(
-      RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(...b.p),
-    );
-    hosts.set(c.handle, { center: new THREE.Vector3(...b.p), half, portal: !!b.portal });
-  }
-  return hosts;
-}
-
 /** Is `p` inside box `b`? */
-export const inside = (b: Box, p: THREE.Vector3) =>
+export const inside = (b: Box, p: { x: number; y: number; z: number }) =>
   Math.abs(p.x - b.p[0]) <= b.s[0] / 2 &&
   Math.abs(p.y - b.p[1]) <= b.s[1] / 2 &&
   Math.abs(p.z - b.p[2]) <= b.s[2] / 2;

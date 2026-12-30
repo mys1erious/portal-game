@@ -17,7 +17,11 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}`,
     video: "on", // reviewed frame by frame, see README
-    // Headless Chromium has no GPU; SwiftShader gives it WebGL.
-    launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
+    // SwiftShader gives headless Chromium WebGL on any machine; PW_GPU=1 uses the real GPU (Windows).
+    launchOptions: {
+      args: process.env.PW_GPU
+        ? ["--use-angle=d3d11", "--ignore-gpu-blocklist"]
+        : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    },
   },
 });

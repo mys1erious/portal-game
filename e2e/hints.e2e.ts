@@ -19,12 +19,12 @@ test("Wake: move at 16 s, jump at 26 s, pick-up by the cube until you take it", 
   const errors = await start(page, await levelNo(page, "Wake"));
   await expect(play(page, (s) => s.hint !== null, 15.5 * 120)).rejects.toThrow(); // nothing yet
   await play(page, (s) => s.hint === "move", 120);
-  expect(await text(page)).toContain("TO MOVE");
+  expect(await text(page)).toContain("Move");
   await play(page, (s) => s.hint === "jump", 10 * 120 + 12);
   await play(page, (s) => s.hint === null, 10 * 120 + 12); // faded
   await to(page, -5, 0, (s) => s.pos[0]! > -0.5 * CELL);
   await to(page, 4, -1.8, (s) => s.hint === "use");
-  expect(await text(page)).toContain("PICK UP");
+  expect(await text(page)).toContain("Pick up");
   await to(page, 4, -1.8, (s) => near(s.pos, 4, -1.8));
   await aimAt(page, (await state(page)).cubes[0]!);
   await page.evaluate(() => game.use());
@@ -44,7 +44,7 @@ test("Device: the blue-portal hint after taking the device, gone once you place 
   await to(page, -3, -5, (s) => s.pos[1]! < -1 * CELL);
   await to(page, 4, 0, (s) => s.gun === 1);
   await play(page, (s) => s.hint === "blue", 0.6 * 120);
-  expect(await text(page)).toContain("BLUE PORTAL");
+  expect(await text(page)).toContain("Open the blue portal");
   await shootOk(page, 0, m(4, -3, 4));
   await play(page, (s) => s.hint === null, 120);
   expect(errors).toEqual([]);

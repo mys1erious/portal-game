@@ -24,6 +24,7 @@ const CROUCH_HALF = 18 * U - RADIUS; // 36 units tall
 const CROUCH_SPEED = 1 / 3; // Source's duck speed multiplier
 export const EYE = (64 - 36) * U; // eye 64 units up, above the capsule centre
 const CROUCH_EYE = (28 - 18) * U;
+const GRACE = 0.1; // s
 
 export type Input = { forward: number; right: number; jump: boolean; crouch?: boolean };
 
@@ -35,6 +36,10 @@ export class Player {
   pitch = 0;
   grounded = false;
   private jumpHeld = false; // Source: no pogo, release to jump again
+  // Two kindnesses no one notices: a jump pressed just before landing still counts, and so does
+  // one pressed just after walking off an edge.
+  private wantJump = 0;
+  private sinceGround = 1;
   crouching = false;
   private readonly kcc: RAPIER.KinematicCharacterController;
 
@@ -111,6 +116,13 @@ export class Player {
     this.pitch = Math.asin(THREE.MathUtils.clamp(f.y, -1, 1));
   }
 
+  /** In the air for good (a jump, a door, a respawn): no late jump from here. */
+  leaveGround(): void {
+    this.grounded = false;
+    this.sinceGround = GRACE;
+    this.wantJump = 0;
+  }
+
   /** Source Accelerate(): add speed along `dir` up to `cap`, at most `most` this step. */
   private accelerate(dir: THREE.Vector3, wishspeed: number, cap: number, most: number): void {
     if (wishspeed === 0) return;
@@ -138,11 +150,12 @@ export class Player {
 
     const wishspeed = wish.length() * SPEED;
     const dir = wishspeed > 0 ? wish.clone().normalize() : wish;
-    const jump = input.jump && !this.jumpHeld;
+    this.wantJump = input.jump && !this.jumpHeld ? GRACE : this.wantJump - h;
     this.jumpHeld = input.jump;
-    if (this.grounded && jump) {
+    this.sinceGround = this.grounded ? 0 : this.sinceGround + h;
+    if (this.wantJump > 0 && this.sinceGround < GRACE) {
       this.vel.y = JUMP; // Source allows a jump while crouched too
-      this.grounded = false;
+      this.leaveGround();
     }
     if (this.grounded) {
       // Source Friction(): speed drops by max(speed, stopspeed) * friction * dt
