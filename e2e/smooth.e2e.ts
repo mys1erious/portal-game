@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { levelNo } from "./bot";
+import { playFromTitle } from "./bot";
 
 // the real GPU, so frames come at the display's pace (the suite's default is a software GPU)
 test.use({ launchOptions: { args: ["--use-angle=d3d11", "--ignore-gpu-blocklist"] } });
@@ -10,12 +10,7 @@ test.use({ launchOptions: { args: ["--use-angle=d3d11", "--ignore-gpu-blocklist"
 declare const game: { state(): { eye: number[]; vel: number[] }; cam(): number[] };
 
 test("walking at a steady speed, the camera moves steadily every frame", async ({ page }) => {
-  await page.goto("/");
-  await page.waitForFunction(() => "game" in window);
-  await page.goto(`/?level=${await levelNo(page, "Sandbox")}`); // a big open room
-  await page.waitForFunction(() => "game" in window);
-  const play = (await page.locator("#play").boundingBox())!;
-  await page.mouse.click(play.x + play.width / 2, play.y + play.height / 2);
+  await playFromTitle(page, "Sandbox"); // a big open room
   await page.keyboard.down("KeyW");
   await page.waitForTimeout(600); // up to full walking speed (accel 10: about 0.3 s)
   const frames = await page.evaluate(

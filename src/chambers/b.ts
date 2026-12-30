@@ -254,7 +254,7 @@ const sieve: Level = (() => {
     name: "Sieve",
     hint: "The grill eats cubes. Go around it",
     spawn: [-2, 1, -4],
-    yaw: 0,
+    yaw: Math.PI,
     gun: 1,
     boxes: [
       ...room([-6, 6], [0, 7], [-6, 6], {}, ["n", "s", "w", "e"]),

@@ -1,29 +1,85 @@
-# portal-game
+<p align="center">
+  <a href="https://mys1erious.github.io/portal-game/"><img src="docs/play.webp" alt="Opening two portals and walking through them" width="720" /></a>
+</p>
 
-A small first-person portal puzzle game for the web, built with three.js and Rapier.
-Original levels and art; a non-commercial hobby project.
+# Foldaway
 
-## Play
+A first-person portal puzzle game that runs in the browser. Twenty-two levels, a dry narrator who
+knows more than you do, and nothing to install.
+
+**[Play it](https://mys1erious.github.io/portal-game/)** on a computer with a keyboard and a mouse.
+
+Foldaway is a fan-made tribute to Portal, written from scratch in TypeScript with
+[three.js](https://threejs.org) and [Rapier](https://rapier.rs). It is free and will stay free.
+It uses no code, models, textures, sounds, lines or level files from Valve, and it is not
+affiliated with or endorsed by Valve.
+
+## What is in it
+
+- **Portals that behave.** You see through them, and through them again. You, cubes,
+  pellets and rockets cross without a cut, and keep their speed.
+- **Smooth.** Physics runs at 120 steps a second and every frame is interpolated. The picture steps
+  its own quality down when a computer can't keep up.
+- **Odile.** She talks you in, and if you are stuck she hints, then says it plainly. Press `H` to
+  ask her. Everything she says has subtitles.
+- **Two styles.** _Classic_ is the test lab. _Foldaway_ is an old postal service with brass, tiles
+  and doorway-shaped portals. Same rooms, same puzzles, other script. You pick one the first time
+  you press Play, and can switch in Settings, Picture.
+- **Settings.** Every key, mouse speed, field of view, quality, camera motion, four pairs of portal
+  colours (one for colour-blind players), four volume sliders, subtitles, large text.
+
+| Key       | Does                                            |
+| --------- | ----------------------------------------------- |
+| W A S D   | Move                                            |
+| Mouse     | Look; left and right click open the two portals |
+| Space     | Jump                                            |
+| C or Ctrl | Crouch                                          |
+| E         | Pick up, put down, press                        |
+| H         | Ask Odile for help                              |
+| R         | Restart the level                               |
+| Esc       | Pause                                           |
+
+Portals open only on light surfaces. Half of the crosshair fills when that portal would open where
+you aim.
+
+## Run it
 
 ```sh
 npm install
-npm run dev        # http://localhost:5173, click to play
+npm run dev
 ```
 
-WASD move · Space jump · Ctrl/C crouch · Left/Right click blue/orange portal · E pick up/drop ·
-R restart · Esc pause (settings: mouse, field of view, volume, level list) · 1-9, 0 jump to levels 1-10. Step into the
-elevator at the end of a level to go to the next one. `?level=2` in the URL opens a level directly.
-Finished levels are ticked in the menu (saved in this browser only).
+Then open http://localhost:5173. `?level=9` in the address picks a level.
 
-Key hints appear where Portal shows them, with the same eight messages and triggers as Valve's
-maps (from their entity data): moving and jumping in the first level, picking up and dropping the
-cube, each portal colour when you get it, the first switch, and crouching where you need it.
+## Change it
 
-Portals open only on the light panels. The crosshair's blue/orange half is filled when that portal
-would open where you aim (as in Portal 1); the small dot marks the colour you fired last.
+Levels are plain data in [`src/chambers`](src/chambers): boxes on a grid, plus things such as
+cubes, buttons and turrets. [CONTRIBUTING.md](CONTRIBUTING.md) walks through adding one.
 
-Twenty chambers and two escape levels. Each follows one of Portal 1's test chambers (00-19) in what it
-teaches, the order mechanics appear, the number of stages and the difficulty step. The rooms are our own.
+| Command         | What it does                                                                            |
+| --------------- | --------------------------------------------------------------------------------------- |
+| `npm run check` | Format check, lint, unit tests, build                                                   |
+| `npm run e2e`   | A bot plays every level from start to finish (`npx playwright install chromium` once)   |
+| `npm run bake`  | Works out the light in levels that changed, and takes their menu pictures (needs a GPU) |
+| `npm run voice` | Records lines of the script that changed (needs an ElevenLabs or a Gemini key)          |
+
+| File                                                                  | Holds                                                |
+| --------------------------------------------------------------------- | ---------------------------------------------------- |
+| `src/game.ts`                                                         | One level at play: physics, puzzles, portals, camera |
+| `src/portal.ts`, `src/view.ts`                                        | Portal maths: placing, crossing, seeing through      |
+| `src/player.ts`                                                       | How you walk, jump and fly                           |
+| `src/main.ts`, `src/menu.ts`, `src/settings.ts`                       | The page around the game                             |
+| `src/style.ts`, `src/models.ts`, `src/foldaway.ts`, `src/textures.ts` | The two styles; all props and surfaces are code      |
+| `src/body.ts`, `src/robot.ts`, `src/decor.ts`, `src/fx.ts`            | You (a robot), the furniture, sparks and flashes     |
+| `src/narrator.ts`, `src/scripts/`                                     | When Odile speaks, and what she says                 |
+| `src/light.ts`, `scripts/bake.html`                                   | Where the lamps go; the path tracer that bakes light |
+| `src/synth.ts`, `src/sound.ts`                                        | Sounds drawn in code; playing them, and the music    |
+
+<details>
+<summary>The levels, and which of Portal's chambers each one follows</summary>
+
+Each level follows one of Portal's test chambers in what it teaches and in what order. The rooms
+are our own.
 
 | #   | Level    | Follows | Teaches                                                               |
 | --- | -------- | ------- | --------------------------------------------------------------------- |
@@ -41,24 +97,20 @@ teaches, the order mechanics appear, the number of stages and the difficulty ste
 | 12  | Tick     | 11      | Timed switch; you get the two-colour device                           |
 | 13  | Cascade  | 12      | Fling down in stages                                                  |
 | 14  | Courier  | 13      | A cube rides out of reach: come down on it from above                 |
-| 15  | Ascent   | 14      | Platforms over goo, pellet raises the lift                            |
-| 16  | Rush     | 15      | Three parts: flings with a grill mid-air, two pellets, a long ride    |
+| 15  | Ascent   | 14      | Platforms over goo, a cube on a high shelf, pellet raises the lift    |
+| 16  | Rush     | 15      | Three parts: a double fling, two pellets, a long ride                 |
 | 17  | Gauntlet | 16      | Turrets: knock them over from behind or drop a cube on them           |
 | 18  | Keeper   | 17      | Keep one cube all the way, then burn it                               |
 | 19  | Summit   | 18      | Turn the pellet on four turrets, ride and fetch                       |
 | 20  | Last     | 19      | Duck, hop, and portal from a moving platform                          |
-| 21  | Breakout | escape  | Fling over goo, time the pistons                                      |
+| 21  | Breakout | escape  | Get off the ride into the fire, fling over goo, time the pistons      |
 | 22  | Overrun  | escape  | Turrets, then a rocket turret: send its rocket through a portal       |
-| 23  | Sandbox  | -       | Engine test room                                                      |
+| 23  | Sandbox  | -       | A free room with a cube, a button and a door                          |
 
-Mechanics, following the Portal Wiki and Valve's developer wiki: one blue/orange pair, momentum kept
-through portals, a lone portal is a wall, shots fizzle on surfaces that won't take a portal,
-emancipation grills clear your portals and destroy cubes and turrets, a lost cube drops in again,
-held objects come with you through portals, floor and caged turrets, rocket turret, energy pellets
-and catchers, moving platforms, lifts and pistons, timed pedestal switches, glass, goo, the
-incinerator, chamber-set portals and the blue-only device.
+</details>
 
-### Numbers
+<details>
+<summary>The numbers behind the movement</summary>
 
 Movement is Source's (Source SDK 2013 `gamemovement.cpp`): walk 150 u/s (Portal's `hl2_walkspeed`;
 190 is a one-line switch in `src/player.ts`), accel 10, friction 4, stop speed 100, air accel with a
@@ -76,22 +128,17 @@ units. 1 unit = 0.01905 m; levels are authored in 64-unit cells. No fall damage.
 | Movers         | 40 u/s default, pistons 80-200 u/s, 1.5 s pause at each end | Valve wiki / judgement      |
 | Pedestal timer | per level                                                   | judgement                   |
 
-Sounds are synthesised in code (Web Audio), no audio files. Surfaces and props are drawn in code: white tiles take portals, dark metal plates don't. The
-player's body (seen through portals) is Quaternius' CC0 mannequin and animations, made by hand
-without AI ([quaternius.com](https://quaternius.com/faq.html)); files and licence in `public/models/`.
+</details>
 
-## Develop
+## Credits
 
-| Command         | What                                                                                                              |
-| --------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `npm run check` | format check, type-aware lint (oxlint), unit tests, build                                                         |
-| `npm test`      | unit tests (Vitest), portal math in `src/portal.test.ts`                                                          |
-| `npm run e2e`   | Playwright bot plays every level start to finish and tests each mechanic (`npx playwright install chromium` once) |
+- [Portal](https://store.steampowered.com/app/400/Portal/) by Valve, for the idea and for how well
+  it teaches. Buy it if you have not played it. Portal is a trademark of Valve Corporation.
+- The player's skeleton, limbs and animations: [Quaternius](https://quaternius.com), CC0. The robot
+  around them is ours.
+- Odile's voice is synthetic, made with a text-to-speech model; in the classic style
+  `scripts/flat.mjs` turns it into a computer's. It imitates no actor.
 
-`src/portal.ts` portal math (placement, crossing, pair transform) · `src/main.ts` rendering, loop, puzzle ·
-`src/player.ts` character controller · `src/level.ts` level types and helpers · `src/chambers/` the levels · `src/textures.ts` canvas-drawn
-surfaces · `src/models.ts` gun, cube, button, door, pellet launcher and catcher, turret, cube dropper,
-exit elevator · `src/body.ts` player body · `src/sound.ts` synthesised sounds · `src/menu.ts` menu,
-settings and saved progress.
+## Licence
 
-One e2e file per batch of chambers (`e2e/chambers-a..e.e2e.ts`); the full run takes about an hour on one worker.
+[MIT](LICENSE).
