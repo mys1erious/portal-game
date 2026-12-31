@@ -5,6 +5,7 @@ import { Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { look, resize, type Game } from "./game";
 import type { Settings, Style } from "./settings";
+import { touch } from "./touch";
 
 // The picture: canvas size, quality levels and the finishing passes (glow, film curve).
 
@@ -23,13 +24,15 @@ const STEPS: Level[] = [
   { ratio: 0.85, samples: 0, glow: true, depth: 2 },
   LEVELS.low,
 ];
+/** Where "auto" begins. The portals' own pictures at full size could fill a phone's memory. */
+const START = touch.on ? 1 : 0;
 
 export class Screen {
   readonly renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
   private level = LEVELS.high;
   private quality: Settings["quality"] = "auto";
-  private step = 0;
+  private step = START;
   private slow = 0; // seconds of slow frames in a row, "auto" only
   private drawn: { game: Game; alpha: number; dt: number } | null = null;
 
@@ -83,14 +86,16 @@ export class Screen {
   }
 
   setQuality(q: Settings["quality"]): void {
-    if (q !== this.quality) this.step = 0;
+    if (q !== this.quality) this.step = START;
     this.quality = q;
     this.fit();
   }
 
   private fit(): void {
     this.level = this.quality === "auto" ? STEPS[this.step]! : LEVELS[this.quality];
-    const { ratio, samples, glow, depth } = this.level;
+    const { samples, glow, depth } = this.level;
+    // a phone is a few hundred points tall: fewer pixels than that and you can't read the room
+    const ratio = touch.on ? Math.max(1, this.level.ratio) : this.level.ratio;
     const { renderer } = this;
     look.depth = depth;
     renderer.setPixelRatio(ratio < 1 ? ratio : Math.min(devicePixelRatio, ratio));

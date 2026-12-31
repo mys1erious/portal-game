@@ -18,9 +18,10 @@ import {
   type Settings,
 } from "./settings";
 import { setMood, decode, playVoice, setVolumes, unlock } from "./sound";
+import { holdSideways, thumbs, touch } from "./touch";
 
-// The page around the game: loads levels one after another without a reload, reads the mouse and
-// keys, and puts Odile, the menus and the on-screen marks together.
+// The page around the game: loads levels one after another without a reload, reads the mouse, keys
+// and fingers, and puts Odile, the menus and the on-screen marks together.
 
 const $ = (id: string) => document.getElementById(id)!;
 const params = new URLSearchParams(location.search);
@@ -160,7 +161,7 @@ const events = {
       ended = true;
       void fade(1);
       narrator.ending();
-      document.exitPointerLock();
+      letGo();
       menu.open("end");
     }
   },
@@ -213,9 +214,20 @@ const kbd = (k: Action | "left mouse" | "right mouse") =>
 
 function hint(h: Hint | null): void {
   const el = $("keyhint");
+  const [keys, text] = h ? hintText(h, settings) : [[], ""];
+  // with fingers: the picture on the button, and the button itself lights up
+  const named = keys.map((k) =>
+    k === "left mouse" ? "first" : k === "right mouse" ? "second" : k,
+  );
+  let icon = "";
+  for (const b of document.querySelectorAll<HTMLElement>("#touch [data-key]")) {
+    const on = named.includes(b.dataset.key as Action);
+    b.classList.toggle("hint", on);
+    if (on) icon = b.querySelector("svg")!.outerHTML;
+  }
   if (h) {
-    const [keys, text] = hintText(h, settings);
-    el.innerHTML = keys.map(kbd).join("") + text;
+    el.className = named.includes("second") ? "d1" : "d0";
+    el.innerHTML = (touch.on ? icon : keys.map(kbd).join("")) + text;
   }
   el.classList.toggle("on", h !== null);
 }
@@ -231,8 +243,9 @@ function marks(g: Game): void {
   const a = g.aimState();
   once("aim", JSON.stringify(a), () => {
     for (const i of [0, 1]) {
-      for (const el of document.querySelectorAll(`#aim .d${i}`)) {
-        el.classList.toggle("none", a.has <= i && !(i === 1 && a.placed[1] && a.has > 0));
+      for (const el of document.querySelectorAll(`#hud .door.d${i}`)) {
+        const theirs = i === 1 && a.placed[1] && a.has > 0; // a mark for it, but no button
+        el.classList.toggle("none", a.has <= i && (el.matches("button") || !theirs));
         el.classList.toggle("can", a.can[i]);
         el.classList.toggle("placed", a.placed[i]);
       }
@@ -241,7 +254,11 @@ function marks(g: Game): void {
   const p = g.prompt();
   once("prompt", `${p} ${settings.keys.use}`, () => {
     $("prompt").classList.toggle("on", p !== null);
-    if (p) $("prompt").innerHTML = `${kbd("use")}${p[0]!.toUpperCase()}${p.slice(1)}`;
+    useButton.classList.toggle("on", p !== null);
+    if (!p) return;
+    const label = `${p[0]!.toUpperCase()}${p.slice(1)}`;
+    $("prompt").innerHTML = kbd("use") + label;
+    useButton.querySelector("span")!.textContent = label;
   });
   once("help", settings.keys.hint, () => {
     $("help").innerHTML = `${kbd("hint")}Help`;
@@ -303,8 +320,15 @@ const menu = new Menu({
 });
 
 const locked = () => document.pointerLockElement === canvas;
-/** Takes the mouse. Chrome refuses for about a second after Esc, so it tries again. */
+let fingers = false; // playing by touch, where there is no pointer to lock
+const playing = () => locked() || fingers;
+/** Takes the mouse, or the screen. Chrome refuses for about a second after Esc, so it tries again. */
 async function grab(): Promise<void> {
+  if (touch.on) {
+    fingers = true;
+    turned();
+    return holdSideways();
+  }
   for (let k = 0; k < 8 && !locked(); k++) {
     try {
       // raw movement, without the system's pointer acceleration, where the browser can
@@ -315,50 +339,75 @@ async function grab(): Promise<void> {
     }
   }
 }
-document.addEventListener("pointerlockchange", () => {
-  $("hud").hidden = !locked();
-  narrator.pause(!locked() && !ended); // she has the last word over the end screen
-  if (locked()) menu.close();
+function letGo(): void {
+  if (!fingers) return document.exitPointerLock();
+  fingers = false;
+  turned();
+}
+/** Play began or stopped. */
+function turned(): void {
+  $("hud").hidden = !playing();
+  narrator.pause(!playing() && !ended); // she has the last word over the end screen
+  if (playing()) menu.close();
   else {
-    held.clear();
-    sync();
+    drop();
     if (!ended && !bot && !menu.view) menu.open("pause");
   }
-});
+}
+document.addEventListener("pointerlockchange", turned);
+// Android's back gesture leaves the full screen first; a call or another app hides the page
+for (const away of ["fullscreenchange", "visibilitychange"])
+  document.addEventListener(away, () => {
+    if (
+      fingers &&
+      (document.hidden || (away === "fullscreenchange" && !document.fullscreenElement))
+    )
+      letGo();
+  });
 
-// --- mouse and keys -------------------------------------------------------------------------------
+// --- mouse, keys and fingers ------------------------------------------------------------------------
 const held = new Set<string>();
+const stick = { right: 0, forward: 0 };
+const buttons = [...document.querySelectorAll<HTMLElement>("#touch button[data-key]")];
+const useButton = buttons.find((b) => b.dataset.key === "use")!;
 const down = (a: Action) => held.has(settings.keys[a]);
 function sync(): void {
   if (!game || bot) return;
   Object.assign(game.input, {
-    forward: +down("forward") - +down("back"),
-    right: +down("right") - +down("left"),
+    forward: +down("forward") - +down("back") + stick.forward,
+    right: +down("right") - +down("left") + stick.right,
     jump: down("jump"),
     crouch: down("crouch") || held.has("ControlLeft"),
   });
+  for (const b of buttons) b.classList.toggle("down", down(b.dataset.key as Action));
+}
+function press(code: string): void {
+  if (!playing() || !game || loading) return;
+  held.add(code);
+  sync();
+  const k = settings.keys;
+  if (code === k.use) game.use();
+  else if (code === k.first) game.fire(0);
+  else if (code === k.second) game.fire(1);
+  else if (code === k.hint) narrator.help();
+  else if (code === k.restart) void open(game.level);
+}
+function release(code: string): void {
+  held.delete(code);
+  sync();
+}
+function drop(): void {
+  held.clear();
+  stick.right = stick.forward = 0;
+  sync();
 }
 addEventListener("keydown", (e) => {
-  if (!locked() || !game || loading) return;
+  if (!playing() || !game || loading) return;
   e.preventDefault(); // Space scrolls, Ctrl+S saves...
-  held.add(e.code);
-  sync();
-  if (e.repeat) return;
-  const k = settings.keys;
-  if (e.code === k.use) game.use();
-  else if (e.code === k.first) game.fire(0);
-  else if (e.code === k.second) game.fire(1);
-  else if (e.code === k.hint) narrator.help();
-  else if (e.code === k.restart) void open(game.level);
+  if (!e.repeat) press(e.code);
 });
-addEventListener("keyup", (e) => {
-  held.delete(e.code);
-  sync();
-});
-addEventListener("blur", () => {
-  held.clear();
-  sync();
-});
+addEventListener("keyup", (e) => release(e.code));
+addEventListener("blur", drop);
 canvas.addEventListener("mousedown", (e) => {
   if (locked() && !loading && (e.button === 0 || e.button === 2))
     game?.fire(e.button === 0 ? 0 : 1);
@@ -370,6 +419,36 @@ addEventListener("mousemove", (e) => {
   game.turn(e.movementX * k, e.movementY * k * (settings.invertY ? -1 : 1));
 });
 
+// what presses the menu is what you play with
+const byFinger = (on: boolean) => {
+  touch.on = on;
+  document.documentElement.classList.toggle("touch", on);
+};
+byFinger(touch.on);
+addEventListener("pointerdown", (e) => menu.view && byFinger(e.pointerType !== "mouse"), true);
+for (const b of buttons) {
+  const code = () => settings.keys[b.dataset.key as Action];
+  const stays = b.dataset.key === "crouch"; // a thumb can't hold it and look around
+  b.addEventListener("pointerdown", () => (stays && held.has(code()) ? release : press)(code()));
+  if (!stays)
+    for (const up of ["pointerup", "pointercancel"]) b.addEventListener(up, () => release(code()));
+}
+$("pause").addEventListener("click", letGo);
+thumbs(
+  $("stick"),
+  $("look"),
+  (right, forward) => {
+    Object.assign(stick, { right, forward });
+    sync();
+  },
+  (dx, dy) => {
+    if (!fingers || !game || !(dx || dy)) return;
+    $("drag").hidden = true; // found it
+    const k = 0.005 * settings.sens; // 120 degrees for half a phone's width
+    game.turn(dx * k, dy * k * (settings.invertY ? -1 : 1));
+  },
+);
+
 // --- loop -------------------------------------------------------------------------------------------
 let last = performance.now();
 let acc = 0;
@@ -378,7 +457,7 @@ function frame(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
   if (!game || loading) return;
-  if (locked()) {
+  if (playing()) {
     acc += dt;
     for (; acc >= STEP; acc -= STEP) game.step();
     narrator.tick(dt);
@@ -394,11 +473,10 @@ function frame(now: number): void {
 apply(settings);
 const asked = Number(params.get("level"));
 const first = Number.isInteger(asked) && asked >= 1 && asked <= LEVELS.length ? asked : null;
-const phone = matchMedia("(pointer: coarse) and (hover: none)").matches;
 if (bot) await open(first ?? 1);
 else {
   if (first) markLast(first);
-  menu.open(phone ? "phone" : "title");
+  menu.open("title");
   await backdrop();
 }
 screen.renderer.setAnimationLoop(frame);
