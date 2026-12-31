@@ -43,6 +43,7 @@ lines if `.env.local` has `ELEVENLABS_API_KEY` or `GEMINI_API_KEY`, and `ffmpeg`
 | `src/portal.ts`, `src/view.ts`                                        | Portal maths: placing, crossing, seeing through      |
 | `src/player.ts`                                                       | How you walk, jump and fly                           |
 | `src/main.ts`, `src/menu.ts`, `src/settings.ts`                       | The page around the game                             |
+| `src/touch.ts`                                                        | Two thumbs on a phone                                |
 | `src/style.ts`, `src/models.ts`, `src/foldaway.ts`, `src/textures.ts` | The two styles; all props and surfaces are code      |
 | `src/body.ts`, `src/robot.ts`, `src/decor.ts`, `src/fx.ts`            | You (a robot), the furniture, sparks and flashes     |
 | `src/narrator.ts`, `src/scripts/`                                     | When Odile speaks, and what she says                 |
