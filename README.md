@@ -1,85 +1,31 @@
-<p align="center">
-  <a href="https://mys1erious.github.io/portal-game/"><img src="docs/play.webp" alt="Opening two portals and walking through them" width="720" /></a>
-</p>
+<p align="center"><img src="public/icon.svg" width="112" height="112" alt=""></p>
+<h1 align="center">Foldaway</h1>
+<p align="center">Open a portal here, step out there. A free puzzle game in your browser.</p>
+<p align="center"><a href="https://mys1erious.github.io/portal-game/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/btn-play-dark.png"><img src="docs/btn-play.png" alt="Play now" height="54"></picture></a></p>
 
-# Foldaway
+[<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/poster.jpg"><img src="docs/play.webp" alt="Two portals open on the walls of a white room and you walk through them. Then a glowing ball, a long fall, a turret, a fire, and the same game in its second style."></picture>](https://mys1erious.github.io/portal-game/)
 
-A first-person portal puzzle game that runs in the browser. Twenty-two levels, a dry narrator who
-knows more than you do, and nothing to install.
+<p align="center">Nothing to install. You need a computer with a keyboard and a mouse.</p>
 
-**[Play it](https://mys1erious.github.io/portal-game/)** on a computer with a keyboard and a mouse.
+## <img src="docs/i/layout-grid.svg" align="absmiddle" width="20" height="20" alt=""> Levels
 
-Foldaway is a fan-made tribute to Portal, written from scratch in TypeScript with
-[three.js](https://threejs.org) and [Rapier](https://rapier.rs). It is free and will stay free.
-It uses no code, models, textures, sounds, lines or level files from Valve, and it is not
-affiliated with or endorsed by Valve.
+Click a picture to play that level. The words are from Odile, who runs the place and talks you through it.
 
-## What is in it
-
-- **Portals that behave.** You see through them, and through them again. You, cubes,
-  pellets and rockets cross without a cut, and keep their speed.
-- **Smooth.** Physics runs at 120 steps a second and every frame is interpolated. The picture steps
-  its own quality down when a computer can't keep up.
-- **Odile.** She talks you in, and if you are stuck she hints, then says it plainly. Press `H` to
-  ask her. Everything she says has subtitles.
-- **Two styles.** _Classic_ is the test lab. _Foldaway_ is an old postal service with brass, tiles
-  and doorway-shaped portals. Same rooms, same puzzles, other script. You pick one the first time
-  you press Play, and can switch in Settings, Picture.
-- **Settings.** Every key, mouse speed, field of view, quality, camera motion, four pairs of portal
-  colours (one for colour-blind players), four volume sliders, subtitles, large text.
-
-| Key       | Does                                            |
-| --------- | ----------------------------------------------- |
-| W A S D   | Move                                            |
-| Mouse     | Look; left and right click open the two portals |
-| Space     | Jump                                            |
-| C or Ctrl | Crouch                                          |
-| E         | Pick up, put down, press                        |
-| H         | Ask Odile for help                              |
-| R         | Restart the level                               |
-| Esc       | Pause                                           |
-
-Portals open only on light surfaces. Half of the crosshair fills when that portal would open where
-you aim.
-
-## Run it
-
-```sh
-npm install
-npm run dev
-```
-
-Then open http://localhost:5173. `?level=9` in the address picks a level.
-
-## Change it
-
-Levels are plain data in [`src/chambers`](src/chambers): boxes on a grid, plus things such as
-cubes, buttons and turrets. [CONTRIBUTING.md](CONTRIBUTING.md) walks through adding one.
-
-| Command         | What it does                                                                            |
-| --------------- | --------------------------------------------------------------------------------------- |
-| `npm run check` | Format check, lint, unit tests, build                                                   |
-| `npm run e2e`   | A bot plays every level from start to finish (`npx playwright install chromium` once)   |
-| `npm run bake`  | Works out the light in levels that changed, and takes their menu pictures (needs a GPU) |
-| `npm run voice` | Records lines of the script that changed (needs an ElevenLabs or a Gemini key)          |
-
-| File                                                                  | Holds                                                |
-| --------------------------------------------------------------------- | ---------------------------------------------------- |
-| `src/game.ts`                                                         | One level at play: physics, puzzles, portals, camera |
-| `src/portal.ts`, `src/view.ts`                                        | Portal maths: placing, crossing, seeing through      |
-| `src/player.ts`                                                       | How you walk, jump and fly                           |
-| `src/main.ts`, `src/menu.ts`, `src/settings.ts`                       | The page around the game                             |
-| `src/style.ts`, `src/models.ts`, `src/foldaway.ts`, `src/textures.ts` | The two styles; all props and surfaces are code      |
-| `src/body.ts`, `src/robot.ts`, `src/decor.ts`, `src/fx.ts`            | You (a robot), the furniture, sparks and flashes     |
-| `src/narrator.ts`, `src/scripts/`                                     | When Odile speaks, and what she says                 |
-| `src/light.ts`, `scripts/bake.html`                                   | Where the lamps go; the path tracer that bakes light |
-| `src/synth.ts`, `src/sound.ts`                                        | Sounds drawn in code; playing them, and the music    |
+<table>
+<tr><td width="50%" valign="top"><a href="https://mys1erious.github.io/portal-game/?level=1"><img src="docs/shots/wake.jpg" alt="A small room with a bed, a mirror and a blue portal on the wall"></a><br><b>1 Wake</b><br>“You slept very well, and for quite some time.”</td>
+<td width="50%" valign="top"><a href="https://mys1erious.github.io/portal-game/?level=7"><img src="docs/shots/spark.jpg" alt="A glowing ball flies toward a blue portal, an orange portal is up on the wall"></a><br><b>7 Spark</b><br>“That glowing ball is pure energy. It would like to be in the receiver on the wall.”</td></tr>
+<tr><td width="50%" valign="top"><a href="https://mys1erious.github.io/portal-game/?level=9"><img src="docs/shots/mire.jpg" alt="A platform crosses a hall of green goo"></a><br><b>9 Mire</b><br>“The water in this room is not water. We stopped asking it what it is.”</td>
+<td width="50%" valign="top"><a href="https://mys1erious.github.io/portal-game/?level=16"><img src="docs/shots/rush.jpg" alt="A blue portal in the floor, an orange one high on the wall ahead"></a><br><b>16 Rush</b><br>“Most people stop here. I've kept their shoes.”</td></tr>
+<tr><td width="50%" valign="top"><a href="https://mys1erious.github.io/portal-game/?level=17"><img src="docs/shots/gauntlet.jpg" alt="A white turret on three legs, its red laser across the room"></a><br><b>17 Gauntlet</b><br>“They were built to protect the building from visitors. You are a visitor.”</td>
+<td width="50%" valign="top"><a href="https://mys1erious.github.io/portal-game/?level=18"><img src="docs/shots/keeper.jpg" alt="A cube with a pink ring held up against a bright glow in a narrow hall"></a><br><b>18 Keeper</b><br>“The pink light means that somebody liked it once.”</td></tr>
+<tr><td width="50%" valign="top"><a href="https://mys1erious.github.io/portal-game/?level=20"><img src="docs/shots/last.jpg" alt="A blue portal beside a ledge over green goo"></a><br><b>20 Last</b><br>“This is the last test. I didn't plan anything for afterwards.”</td>
+<td width="50%" valign="top"><a href="https://mys1erious.github.io/portal-game/?level=21"><img src="docs/shots/breakout.jpg" alt="A platform rides toward a wall of fire"></a><br><b>21 Breakout</b><br>“This platform takes you there. It ends in a fire.”</td></tr>
+</table>
 
 <details>
-<summary>The levels, and which of Portal's chambers each one follows</summary>
+<summary>All 23 levels, and the Portal chamber each one follows</summary>
 
-Each level follows one of Portal's test chambers in what it teaches and in what order. The rooms
-are our own.
+Each level teaches what a test chamber in Portal teaches, in the same order. The rooms are our own.
 
 | #   | Level    | Follows | Teaches                                                               |
 | --- | -------- | ------- | --------------------------------------------------------------------- |
@@ -109,36 +55,34 @@ are our own.
 
 </details>
 
-<details>
-<summary>The numbers behind the movement</summary>
+## <img src="docs/i/columns-2.svg" align="absmiddle" width="20" height="20" alt=""> Two styles
 
-Movement is Source's (Source SDK 2013 `gamemovement.cpp`): walk 150 u/s (Portal's `hl2_walkspeed`;
-190 is a one-line switch in `src/player.ts`), accel 10, friction 4, stop speed 100, air accel with a
-60 u/s cap, gravity 600, jump 21 units, step 18, hull 72 x 32 (crouched 36). Portals are 64 x 108
-units. 1 unit = 0.01905 m; levels are authored in 64-unit cells. No fall damage.
+Same rooms, same puzzles. You pick one when you start, and can switch in Settings.
 
-| Thing          | Value                                                       | From                        |
-| -------------- | ----------------------------------------------------------- | --------------------------- |
-| Energy pellet  | lives 12 s, renewed to 6 s by a portal, radius 12 u         | Portal FGD                  |
-| Pellet speed   | 200 u/s                                                     | judgement (FGD default 150) |
-| Floor turret   | range 1500 u, 120 deg view, 0.5 s wake, 90 damage/s         | HammerAddons FGD, Portal 2  |
-| Health         | 100, regenerates 60/s after 1 s                             | judgement                   |
-| Rocket turret  | 1.5 s lock, 4 s cooldown, 450 u/s, direct hit kills         | FGD / wiki                  |
-| Rocket         | blast 1.5 m, turn 1.2 rad/s                                 | judgement                   |
-| Movers         | 40 u/s default, pistons 80-200 u/s, 1.5 s pause at each end | Valve wiki / judgement      |
-| Pedestal timer | per level                                                   | judgement                   |
+<table>
+<tr><td width="50%"><img src="docs/shots/classic.jpg" alt="Grey panels, an oval blue portal, and you running on the other side"><br><b>Classic</b><br>A test lab.</td>
+<td width="50%"><img src="docs/shots/foldaway.jpg" alt="Cream tiles, a violet portal shaped like a door, and you running on the other side"><br><b>Foldaway</b><br>An old postal service.</td></tr>
+</table>
 
-</details>
+## <img src="docs/i/mouse-pointer-click.svg" align="absmiddle" width="20" height="20" alt=""> Controls
 
-## Credits
+<picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/keys-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/keys-phone.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/keys-dark.svg"><img src="docs/keys.svg" width="100%" alt="W A S D move, Space jumps, C crouches, E picks up, H gives a hint, R restarts the level. Look with the mouse, the left button opens the blue portal, the right button the orange one."></picture>
 
-- [Portal](https://store.steampowered.com/app/400/Portal/) by Valve, for the idea and for how well
-  it teaches. Buy it if you have not played it. Portal is a trademark of Valve Corporation.
-- The player's skeleton, limbs and animations: [Quaternius](https://quaternius.com), CC0. The robot
-  around them is ours.
-- Odile's voice is synthetic, made with a text-to-speech model; in the classic style
-  `scripts/flat.mjs` turns it into a computer's. It imitates no actor.
+Portals open only on light walls. Settings has other keys, mouse speed, colours for colour-blind players, subtitles and large text.
 
-## Licence
+## <img src="docs/i/download.svg" align="absmiddle" width="20" height="20" alt=""> Run it yourself
 
-[MIT](LICENSE).
+```sh
+npm install
+npm run dev
+```
+
+Levels are plain data, so you can [add your own](CONTRIBUTING.md#add-a-level).
+
+## <img src="docs/i/book-open.svg" align="absmiddle" width="20" height="20" alt=""> Credits
+
+A fan-made tribute to [Portal](https://store.steampowered.com/app/400/Portal/) by Valve. If you have not played it, buy it. Foldaway has no code, models, textures, sounds, lines or level files from Valve, and is not affiliated with or endorsed by Valve. Portal is a trademark of Valve Corporation.
+
+Built with [three.js](https://threejs.org) and [Rapier](https://rapier.rs). The robot moves on a skeleton and animations by [Quaternius](https://quaternius.com) (CC0). Odile's voice is synthetic and imitates no actor.
+
+[MIT licence](LICENSE). Icons from [Lucide](docs/i/LICENSE-lucide.txt).
