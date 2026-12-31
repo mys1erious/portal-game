@@ -88,10 +88,17 @@ portalCam.layers.enable(BODY_LAYER); // you see your own body only through doors
 portalCam.matrixWorldAutoUpdate = false;
 const bodyReady = loadBody();
 
+/** The field of view (degrees, up and down) that shows `deg` across: for a phone held upright. */
+const toFit = (deg: number) =>
+  2 *
+  Math.atan(Math.tan((deg / 2) * THREE.MathUtils.DEG2RAD) * (size.y / size.x)) *
+  THREE.MathUtils.RAD2DEG;
+
 /** Fits every target to the drawing size; `samples` 0 or 4 (edge smoothing). */
 export function resize(w: number, h: number, samples: number): void {
   size.set(w, h);
   camera.aspect = gunCam.aspect = w / h;
+  gunCam.fov = Math.max(60, toFit(58));
   gunCam.updateProjectionMatrix();
   for (const rt of portalTargets.flat()) {
     if (rt.samples !== samples) {
@@ -1767,7 +1774,9 @@ export function createGame(
       const step = steps * Math.PI;
       eye.y += dip.y * 0.6 - Math.abs(Math.sin(step)) * 0.022 * sway;
     }
-    const wide = look.fov + (look.motion ? 12 * THREE.MathUtils.smoothstep(speed, 6, 22) : 0);
+    const wide =
+      Math.max(look.fov, toFit(55)) +
+      (look.motion ? 12 * THREE.MathUtils.smoothstep(speed, 6, 22) : 0);
     if (Math.abs(camera.fov - wide) > 0.01 || camera.aspect !== size.x / size.y) {
       camera.fov += (wide - camera.fov) * Math.min(1, dt * 8);
       if (Math.abs(camera.fov - wide) < 0.05) camera.fov = wide;

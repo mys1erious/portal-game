@@ -5,7 +5,7 @@
 
 [<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/poster.jpg"><img src="docs/play.webp" alt="Two portals open on the walls of a white room and you walk through them. Then a glowing ball, a long fall, a turret, a fire, and the same game in its second style."></picture>](https://mys1erious.github.io/portal-game/)
 
-<p align="center">Nothing to install. You need a computer with a keyboard and a mouse.</p>
+<p align="center">Nothing to install. Play on a computer or a phone.</p>
 
 ## <img src="docs/i/layout-grid.svg" align="absmiddle" width="20" height="20" alt=""> Levels
 
@@ -68,6 +68,10 @@ Same rooms, same puzzles. You pick one when you start, and can switch in Setting
 
 <picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/keys-phone-dark.svg"><source media="(max-width: 600px)" srcset="docs/keys-phone.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/keys-dark.svg"><img src="docs/keys.svg" width="100%" alt="W A S D move, Space jumps, C crouches, E picks up, H gives a hint, R restarts the level. Look with the mouse, the left button opens the blue portal, the right button the orange one."></picture>
 
+On a phone, the left thumb walks and the right thumb looks. The two rings open the portals.
+
+<img src="docs/shots/phone.jpg" width="100%" alt="The game on a phone: a stick under the left thumb; under the right one a blue and an orange portal button, jump and crouch; help and pause at the top">
+
 Portals open only on light walls. Settings has other keys, mouse speed, colours for colour-blind players, subtitles and large text.
 
 ## <img src="docs/i/download.svg" align="absmiddle" width="20" height="20" alt=""> Run it yourself
@@ -83,6 +87,6 @@ Levels are plain data, so you can [add your own](CONTRIBUTING.md#add-a-level).
 
 A fan-made tribute to [Portal](https://store.steampowered.com/app/400/Portal/) by Valve. If you have not played it, buy it. Foldaway has no code, models, textures, sounds, lines or level files from Valve, and is not affiliated with or endorsed by Valve. Portal is a trademark of Valve Corporation.
 
-Built with [three.js](https://threejs.org) and [Rapier](https://rapier.rs). The robot moves on a skeleton and animations by [Quaternius](https://quaternius.com) (CC0). Odile's voice is synthetic and imitates no actor.
+Built with [three.js](https://threejs.org), [Rapier](https://rapier.rs) and [nipplejs](https://github.com/yoannmoinet/nipplejs). The robot moves on a skeleton and animations by [Quaternius](https://quaternius.com) (CC0). Odile's voice is synthetic and imitates no actor.
 
 [MIT licence](LICENSE). Icons from [Lucide](docs/i/LICENSE-lucide.txt).

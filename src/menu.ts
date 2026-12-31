@@ -12,11 +12,12 @@ import {
   type Settings,
   type Style,
 } from "./settings";
+import { canHold, touch } from "./touch";
 
-// Every screen that isn't the game itself: title, the choice of style, pause, levels, settings, the end, and the
-// page a phone gets. Each view has one filled button; Esc or the arrow always goes back.
+// Every screen that isn't the game itself: title, the choice of style, pause, levels, settings and
+// the end. Each view has one filled button; Esc or the arrow always goes back.
 
-type View = "title" | "style" | "pause" | "levels" | "settings" | "end" | "phone";
+type View = "title" | "style" | "pause" | "levels" | "settings" | "end";
 type Tab = "controls" | "picture" | "sound" | "help";
 
 type Opts = {
@@ -43,9 +44,6 @@ const ICONS = {
   again: icon('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'),
   home: icon('<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>'),
   tick: icon('<path d="m5 12 5 5L20 7"/>'),
-  copy: icon(
-    '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
-  ),
   github:
     '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.4-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.2.67.8.56A11.5 11.5 0 0 0 12 .5"/></svg>',
 };
@@ -132,10 +130,6 @@ export class Menu {
         <p>Thanks for playing. If you liked it, the source is open: change a room and send it back.</p>
         <a class="go" href="${REPO}" target="_blank" rel="noopener">Open on GitHub</a>
         <button class="link" data-do="levels">${ICONS.grid}Levels</button></div>`,
-      phone: () => `<div class="side"><h1 class="logo">${MARK}Foldaway</h1>
-        <p>You need a keyboard and a mouse for this one. Open it on a computer.</p>
-        <button class="go" data-do="copy">Copy link</button>
-        <a class="link" href="${REPO}">${ICONS.github}GitHub</a></div>`,
     }[v]();
     el.hidden = false;
   }
@@ -152,7 +146,8 @@ export class Menu {
         ? `<button class="go" data-level="${last.no}">Continue <small>${last.name}</small></button>`
         : `<button class="go" ${this.o.settings.picked ? 'data-level="1"' : 'data-do="style"'}>Play</button>`;
     return `<div class="side"><h1 class="logo">${MARK}Foldaway</h1>${go}${this.links()}
-      <a class="link" href="${REPO}" target="_blank" rel="noopener">${ICONS.github}GitHub</a></div>`;
+      <a class="link" href="${REPO}" target="_blank" rel="noopener">${ICONS.github}GitHub</a>
+      ${canHold ? "" : '<p class="upright">Turn your phone sideways to see more.</p>'}</div>`;
   }
 
   /** The first Play: both looks side by side, moving. A click on one starts the game in it. */
@@ -217,9 +212,9 @@ export class Menu {
       controls: [
         "Controls",
         () =>
-          range("sens", "Mouse speed", s.sens, 0.2, 3, 0.05) +
+          range("sens", touch.on ? "Look speed" : "Mouse speed", s.sens, 0.2, 3, 0.05) +
           toggle("invertY", "Invert up and down", s.invertY) +
-          actions(s)
+          (touch.on ? [] : actions(s))
             .map(([a, name]) =>
               row(
                 name,
@@ -335,8 +330,7 @@ export class Menu {
     else if (act === "reset") {
       this.change(structuredClone(DEFAULTS));
       this.refresh('[data-do="reset"]');
-    } else if (act === "copy")
-      void navigator.clipboard.writeText(location.href).then(() => (b.textContent = "Copied"));
+    }
   }
 
   private slide(i: HTMLInputElement): void {

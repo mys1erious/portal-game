@@ -56,9 +56,10 @@ body {
 }
 #world canvas {
   display: block;
-  width: 100vw !important;
-  height: 100vh !important;
+  width: 100% !important;
+  height: 100% !important;
 }
+#world, /* not 100vh: that reaches under a phone browser's own bars */
 #hurt,
 #fade,
 #hud {
@@ -115,10 +116,10 @@ body {
 #aim .placed .set {
   opacity: 1;
 }
-#aim .d0 {
+#hud .d0 {
   --c: var(--d0);
 }
-#aim .d1 {
+#hud .d1 {
   --c: var(--d1);
 }
 #aim .edge {
@@ -226,6 +227,221 @@ kbd svg {
 .big #subtitle {
   font-size: 26px;
 }
+
+/* --- playing with two thumbs (touch.ts) ---------------------------------------------------- */
+:root:not(.touch) #touch,
+.touch #help,
+.touch #prompt {
+  display: none;
+}
+.touch {
+  touch-action: manipulation; /* no zoom on a double tap */
+}
+.touch body {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#touch {
+  --top: max(14px, env(safe-area-inset-top));
+  --side: max(18px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --foot: max(16px, env(safe-area-inset-bottom));
+}
+#stick,
+#look {
+  position: absolute;
+  inset: 0 60% 0 0;
+  pointer-events: auto;
+}
+#look {
+  inset: 0 0 0 40%;
+}
+/* where the stick is waiting; the real one appears under the thumb (its classes are nipplejs's) */
+#stick > svg {
+  position: absolute;
+  left: calc(var(--side) + 16px);
+  bottom: calc(var(--foot) + 16px);
+  width: 104px;
+  height: 104px;
+  padding: 18px;
+  border: 1.5px solid rgb(255 255 255 / 0.28);
+  border-radius: 50%;
+  background: rgb(var(--shade) / 0.32);
+  stroke-width: 1.2;
+  opacity: 0.75;
+}
+#stick:has(.joystick) > svg {
+  opacity: 0;
+}
+#stick .back {
+  border: 1.5px solid rgb(255 255 255 / 0.4);
+  background: rgb(var(--shade) / 0.4) !important;
+  opacity: 1 !important;
+}
+#stick .front {
+  background: var(--ink) !important;
+  opacity: 0.9 !important;
+}
+#touch button {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: 1.5px solid rgb(255 255 255 / 0.28);
+  border-radius: 99px;
+  background: rgb(var(--shade) / 0.45);
+  color: var(--ink);
+  pointer-events: auto;
+  touch-action: none;
+}
+#touch button svg {
+  width: 28px;
+  height: 28px;
+}
+#touch button.down,
+#touch #pause:active {
+  background: var(--ink);
+  color: var(--on-ink);
+  transform: scale(0.94);
+}
+#touch .hint:not(#stick),
+#stick.hint > svg {
+  box-shadow: 0 0 0 4px var(--ink);
+  opacity: 1;
+}
+/* an arc around the right thumb: portals nearest, as they are used most */
+#touch [data-key="first"],
+#touch [data-key="second"] {
+  width: 72px;
+  height: 72px;
+  border-color: color-mix(in srgb, var(--c) 60%, transparent);
+}
+#touch [data-key="first"] {
+  right: calc(var(--side) + 132px);
+  bottom: calc(var(--foot) + 8px);
+}
+#touch [data-key="second"] {
+  right: calc(var(--side) + 72px);
+  bottom: calc(var(--foot) + 84px);
+}
+#touch .door.none {
+  display: none;
+}
+#touch .door svg {
+  width: 52px;
+  height: 52px;
+}
+#hud .door.can {
+  border-color: var(--c);
+}
+#touch .door.can .edge {
+  fill: color-mix(in srgb, var(--c) 45%, transparent);
+  opacity: 1;
+}
+#touch .door.down {
+  background: var(--c);
+}
+#touch .door.down .edge {
+  stroke: #fff;
+}
+#touch .edge,
+#keyhint .edge {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 2.4;
+  opacity: 0.6;
+}
+#keyhint .edge {
+  opacity: 1;
+}
+#keyhint > svg {
+  width: 24px;
+  height: 24px;
+}
+#touch [data-key="jump"] {
+  right: var(--side);
+  bottom: calc(var(--foot) + 76px);
+}
+#touch [data-key="crouch"] {
+  right: calc(var(--side) + 4px);
+  bottom: var(--foot);
+  width: 50px;
+  height: 50px;
+}
+/* there only while something is in reach */
+#touch [data-key="use"] {
+  right: calc(var(--side) + 86px);
+  bottom: calc(var(--foot) + 172px);
+  display: none;
+  grid-auto-flow: column;
+  gap: 8px;
+  width: auto;
+  height: 52px;
+  padding: 0 20px 0 16px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 17px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+#touch [data-key="use"].on {
+  display: grid;
+}
+#touch [data-key="hint"],
+#touch #pause {
+  top: var(--top);
+  right: var(--side);
+  width: 44px;
+  height: 44px;
+}
+#touch [data-key="hint"] {
+  right: calc(var(--side) + 56px);
+}
+#drag {
+  position: absolute;
+  right: var(--side);
+  top: calc(var(--top) + 56px);
+  font-weight: 600;
+  text-shadow: 0 1px 5px rgb(0 0 0 / 0.8);
+}
+.touch #place {
+  left: max(20px, env(safe-area-inset-left));
+  top: max(18px, env(safe-area-inset-top));
+  font-size: 21px;
+}
+/* between the hands, not under them */
+.touch #subtitle {
+  top: max(14px, env(safe-area-inset-top));
+  bottom: auto;
+  max-width: calc(100vw - 340px);
+  font-size: 15px;
+}
+.touch.touch .big #subtitle {
+  font-size: 20px;
+}
+.upright {
+  display: none;
+}
+@media (orientation: portrait) {
+  .touch .upright {
+    display: block;
+    margin: 18px 0 0;
+  }
+  #drag {
+    top: 46%;
+  }
+  .touch #subtitle {
+    top: calc(max(14px, env(safe-area-inset-top)) + 56px);
+    max-width: calc(100vw - 32px);
+  }
+  .touch #keyhint {
+    bottom: 260px;
+    width: max-content;
+  }
+}
 .big #prompt,
 .big #keyhint {
   font-size: 20px;
@@ -236,6 +452,8 @@ kbd svg {
   position: fixed;
   inset: 0;
   z-index: 2;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
   overflow: auto;
   background: linear-gradient(90deg, rgb(var(--shade) / 0.92) 0 26%, rgb(var(--shade) / 0) 66%);
   animation: appear var(--fast);
@@ -652,6 +870,35 @@ input[type="range"]::-moz-range-thumb {
   }
   .tabs {
     overflow-x: auto;
+  }
+}
+/* a phone on its side */
+@media (max-height: 480px) {
+  .side {
+    padding-block: 18px;
+    gap: 2px;
+  }
+  .logo {
+    margin-bottom: 20px;
+  }
+  .side h1:not(.logo) {
+    margin-bottom: 14px;
+  }
+  .page {
+    padding-block: 18px 32px;
+  }
+  .top {
+    margin-bottom: 14px;
+  }
+  .looks {
+    max-width: 760px;
+  }
+  .look video {
+    aspect-ratio: 16 / 9;
+  }
+  .look span,
+  .looks p {
+    margin-top: 10px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
