@@ -47,6 +47,71 @@ const ICONS = {
   github:
     '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.4-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.2.67.8.56A11.5 11.5 0 0 0 12 .5"/></svg>',
 };
+/** What a phone button already shows for this action. */
+const onPhone = (a: Action) => document.querySelector(`#touch [data-key="${a}"] svg`)!.outerHTML;
+/** The picture beside each tab and each setting, by its id. The portals are drawn in their colours. */
+const SIGNS = {
+  controls: icon(
+    '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>',
+  ),
+  picture: icon('<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>'),
+  sound: icon(
+    '<path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6a1.4 1.4 0 0 1-1 .4H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5zM16 9a5 5 0 0 1 0 6M19.4 18.4a9 9 0 0 0 0-12.8"/>',
+  ),
+  help: icon(
+    '<circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5M12 17h.01"/>',
+  ),
+  sens: icon('<path d="m12 14 4-4M3.34 19a10 10 0 1 1 17.32 0"/>'),
+  invertY: icon('<path d="m21 16-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16"/>'),
+  forward: icon('<path d="m5 12 7-7 7 7M12 19V5"/>'),
+  back: icon('<path d="M12 5v14M19 12l-7 7-7-7"/>'),
+  left: icon('<path d="m12 19-7-7 7-7M19 12H5"/>'),
+  right: icon('<path d="M5 12h14M12 5l7 7-7 7"/>'),
+  jump: onPhone("jump"),
+  crouch: onPhone("crouch"),
+  use: onPhone("use"),
+  first: "",
+  second: "",
+  hint: icon(
+    '<path d="M3 16.3a2 2 0 0 1 .1 1.2L2 20.8A1 1 0 0 0 3.3 22l3.4-1a2 2 0 0 1 1.1.1A10 10 0 1 0 3 16.3M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5M12 17h.01"/>',
+  ),
+  restart: ICONS.again,
+  style: icon(
+    '<rect x="2" y="2" width="16" height="6" rx="2"/><path d="M10 16v-2a2 2 0 0 1 2-2h8a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="8" y="16" width="4" height="6" rx="1"/>',
+  ),
+  quality: icon(
+    '<path d="M10.5 3 8 9l4 13 4-13-2.5-6M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 0 2.4l-8 11a2 2 0 0 1-3.2 0l-8-11a2 2 0 0 1 0-2.4l3-4A2 2 0 0 1 7 3zM2 9h20"/>',
+  ),
+  fov: icon(
+    '<path d="M2 12.3a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 20 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-20 0"/><circle cx="12" cy="12" r="3"/>',
+  ),
+  motion: icon(
+    '<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4l-5.2 3"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+  ),
+  colors: icon(
+    '<path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8zM13.5 6.5h.01M17.5 10.5h.01M6.5 12.5h.01M8.5 7.5h.01"/>',
+  ),
+  master: icon('<path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>'),
+  voice: icon(
+    '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M12 19v3M19 10v2a7 7 0 0 1-14 0v-2"/>',
+  ),
+  sfx: icon(
+    '<path d="M15.9 4a1.5 1.5 0 0 0-2.5-1.6l-9 9A1.5 1.5 0 0 0 5.5 14h4a.5.5 0 0 1 .5.7L8 20a1.5 1.5 0 0 0 2.5 1.6l9-9A1.5 1.5 0 0 0 18.5 10h-4a.5.5 0 0 1-.5-.7z"/>',
+  ),
+  music: icon(
+    '<path d="M21 16V3a1 1 0 0 0-1.3-1l-10 3a1 1 0 0 0-.7 1v13"/><circle cx="18" cy="16" r="3"/><circle cx="6" cy="19" r="3"/>',
+  ),
+  hints: icon(
+    '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/>',
+  ),
+  subtitles: icon(
+    '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M15 15h2M7 11h2M13 11h4"/>',
+  ),
+  bigText: icon(
+    '<path d="m15 16 2.5-7.3a1 1 0 0 1 2 0L22 16M15.7 14h5.6M2 16l4-9.7a.5.5 0 0 1 1 0L11 16M3.3 13h6.4"/>',
+  ),
+};
+type Sign = keyof typeof SIGNS;
 // the two portals, in the shape of the style (style.css shows one pair)
 const MARK = `<svg viewBox="0 0 44 46" aria-hidden="true" fill="none" stroke-width="5">
   <g class="lab"><ellipse cx="11" cy="23" rx="8" ry="20" stroke="var(--d0)"/><ellipse cx="33" cy="23" rx="8" ry="20" stroke="var(--d1)"/></g>
@@ -182,20 +247,26 @@ export class Menu {
 
   private settings(): string {
     const s = this.o.settings;
-    const row = (label: string, control: string) =>
-      `<div class="row"><span>${label}</span><span>${control}</span></div>`;
-    const range = (id: string, label: string, v: number, lo: number, hi: number, step: number) =>
+    const door = (c: number) => `<i style="color:#${c.toString(16).padStart(6, "0")}"></i>`;
+    const [first, second] = PALETTES[s.colors].map(door);
+    const signs = { ...SIGNS, first, second };
+    const row = (id: Sign, label: string, control: string) =>
+      `<div class="row"><span>${signs[id]}${label}</span><span>${control}</span></div>`;
+    const range = (id: Sign, label: string, v: number, lo: number, hi: number, step: number) =>
       row(
+        id,
         label,
         `<input type="range" aria-label="${label}" data-set="${id}" min="${lo}" max="${hi}" step="${step}" value="${v}" style="--v:${((v - lo) / (hi - lo)) * 100}%"><output>${shown(id, v)}</output>`,
       );
-    const toggle = (id: string, label: string, v: boolean) =>
+    const toggle = (id: Sign, label: string, v: boolean) =>
       row(
+        id,
         label,
         `<button class="switch" role="switch" aria-label="${label}" aria-checked="${v}" data-set="${id}"></button>`,
       );
-    const pick = (id: string, label: string, v: string, all: [string, string][]) =>
+    const pick = (id: Sign, label: string, v: string, all: [string, string][]) =>
       row(
+        id,
         label,
         `<span class="pick" role="radiogroup" aria-label="${label}">${all
           .map(
@@ -206,8 +277,7 @@ export class Menu {
       );
     // each pair drawn as itself; its name is for screen readers
     const pair = (k: keyof typeof PALETTES) =>
-      PALETTES[k].map((c) => `<i style="color:#${c.toString(16).padStart(6, "0")}"></i>`).join("") +
-      `<span class="sr">${COLOR_NAMES[k].join(" and ")}</span>`;
+      PALETTES[k].map(door).join("") + `<span class="sr">${COLOR_NAMES[k].join(" and ")}</span>`;
     const tabs: Record<Tab, [string, () => string]> = {
       controls: [
         "Controls",
@@ -217,6 +287,7 @@ export class Menu {
           (touch.on ? [] : actions(s))
             .map(([a, name]) =>
               row(
+                a,
                 name,
                 `${MOUSE[a] ?? ""}<button class="key ${this.waiting === a ? "wait" : ""}" data-key="${a}" aria-label="${name}: ${keyName(s.keys[a])}">${
                   this.waiting === a ? "Press a key" : keyName(s.keys[a])
@@ -271,7 +342,7 @@ export class Menu {
       <div class="tabs" role="tablist">${Object.entries(tabs)
         .map(
           ([k, [n]]) =>
-            `<button role="tab" aria-selected="${k === this.tab}" data-tab="${k}">${n}</button>`,
+            `<button role="tab" aria-selected="${k === this.tab}" data-tab="${k}">${k === "controls" && touch.on ? onPhone("use") : signs[k as Tab]}${n}</button>`,
         )
         .join("")}</div>
       <div role="tabpanel">${tabs[this.tab][1]()}</div>

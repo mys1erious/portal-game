@@ -696,6 +696,9 @@ button:active {
   margin: 0 0 18px -14px;
 }
 .tabs button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 8px 14px;
   border-radius: 99px;
   color: var(--ink-soft);
@@ -716,6 +719,15 @@ button:active {
   min-height: 56px;
   border-bottom: 1px solid var(--line);
   font-size: 16px;
+}
+.row > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.row > span:first-child > .icon {
+  flex: none;
+  color: var(--ink-soft);
 }
 .row output {
   display: inline-block;
@@ -809,14 +821,17 @@ input[type="range"]::-moz-range-thumb {
   background: var(--ink);
   color: var(--on-ink);
 }
-.pick i {
+.row i {
   width: 10px;
   height: 18px;
   border: 3px solid;
   border-radius: 50%;
 }
-[data-style="foldaway"] .pick i {
+[data-style="foldaway"] .row i {
   border-radius: 4px;
+}
+.row > span:first-child > i {
+  margin: 0 4px; /* as wide as an icon */
 }
 .pick button[aria-checked="true"]:has(i) {
   background: rgb(var(--shade) / 0.9);
@@ -865,11 +880,22 @@ input[type="range"]::-moz-range-thumb {
     gap: 4px 16px;
     padding: 12px 0;
   }
+  .row > span:has(input) {
+    flex: 1 0 100%;
+  }
   input[type="range"] {
-    width: 200px;
+    flex: 1;
   }
   .tabs {
-    overflow-x: auto;
+    margin-left: 0;
+  }
+  .tabs button {
+    flex: 1;
+    flex-direction: column;
+    gap: 5px;
+    padding: 9px 4px;
+    border-radius: 14px;
+    font-size: 14px;
   }
 }
 /* a phone on its side */
