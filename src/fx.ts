@@ -2,10 +2,9 @@ import * as THREE from "three";
 import { Line2 } from "three/examples/jsm/lines/Line2.js";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
-import type { Box } from "./level";
 
 // Light in motion. Most of it lives for less than a second: the shot, the energy where it lands,
-// and sparks. Fire stays.
+// and sparks.
 // Timings and shapes follow a frame-by-frame look at Portal 1: a white-hot flash, a soft ball with
 // a crooked thread behind it, a scribble of light at the wall, then the portal grows out of that.
 
@@ -58,50 +57,6 @@ function thread(points: THREE.Vector3[], color: number, pixels: number) {
   (line.material as LineMaterial).color = hot(color, 2.2);
   line.frustumCulled = false;
   return line;
-}
-
-/** Fire that fills a box: a few upright sheets, one behind the other. */
-export function flames({ p, s }: Box, time: { value: number }): THREE.Mesh {
-  const sheets: number[] = [];
-  const uv: number[] = [];
-  const n = Math.max(2, Math.round(s[2] / 0.7));
-  for (let i = 0; i < n; i++) {
-    const [x, y, z] = [s[0] / 2, s[1] / 2, ((i + 0.5) / n - 0.5) * s[2]];
-    sheets.push(-x, -y, z, x, -y, z, -x, y, z, -x, y, z, x, -y, z, x, y, z);
-    const [u, w] = [i * 5.3, i * 5.3 + s[0]]; // in metres, and no two sheets alike
-    uv.push(u, 0, w, 0, u, 1, u, 1, w, 0, w, 1);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(sheets, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  const mat = new THREE.ShaderMaterial({
-    ...additive,
-    side: THREE.DoubleSide,
-    uniforms: { time },
-    vertexShader: /* glsl */ `
-      varying vec2 at;
-      void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */ `
-      uniform float time; varying vec2 at;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-      }
-      void main() {
-        vec2 p = vec2(at.x * 1.1, at.y * 2.2 - time * 1.5);
-        p.x += (noise(p * 1.3 + 4.0) - 0.5) * 0.9;
-        float n = noise(p) * 0.65 + noise(p * 2.3 - vec2(0.0, time * 0.9)) * 0.35;
-        float heat = smoothstep(0.0, 0.5, n - at.y * 0.85);
-        gl_FragColor = vec4(mix(vec3(0.9, 0.12, 0.01), vec3(1.6, 0.75, 0.2), heat) * heat * 0.4, 1.0);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(...p);
-  mesh.renderOrder = 3;
-  return mesh;
 }
 
 export function makeFx(scene: THREE.Scene) {

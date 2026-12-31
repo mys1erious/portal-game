@@ -26,8 +26,9 @@ type Kit = {
   portal: string;
   /** GLSL: light of a grill at `p` metres and `uv`. */
   grill: string;
-  /** GLSL: the deadly pool, from depth `thin` (1: shallow) and `shine` (0..1). */
+  /** GLSL: `pool()`, the deadly pool's own colour, ripples and gloss at `p` metres (see pool.ts). */
   pool: string;
+  grime: [number, number, number]; // the line it leaves on the walls
   poolLight: [number, number, number]; // what it casts on the walls around it (baked)
 };
 
@@ -127,7 +128,45 @@ export const STYLES: Record<Style, Kit> = {
         float line = dashes(p, 0.045, 1.0) + dashes(p + 3.7, 0.03, 2.0) * 0.7;
         return vec3(0.34, 0.74, 1.0) * (0.045 + 0.075 * sheet + 1.5 * line);
       }`,
-    pool: "mix(vec3(0.016, 0.020, 0.008), vec3(0.078, 0.080, 0.022), thin) + vec3(0.7, 0.8, 0.8) * shine * 0.16",
+    // Portal 1's own, by eye: murk over a mottled bed of moss green, rust red and brown, all in
+    // curled strands, with mist lying on it
+    pool: /* glsl */ `
+      Pool pool(vec2 p, vec3 v, float edge, vec2 push) {
+        // small ripples crossing each other, and now and then a bubble that sends out rings
+        vec2 lean = (slope(p * 0.19 + time * vec2(0.011, 0.007)) + slope(p.yx * 0.31 - time * vec2(0.013, 0.009)).yx) * 0.085
+          + (slope(p * 0.83 + push * 0.05 + time * vec2(-0.021, 0.026)) + slope(p.yx * 1.9 + time * vec2(0.041, 0.033)).yx) * 0.055;
+        vec2 cell = floor(p / 2.6), to = (fract(p / 2.6) - 0.5) * 2.6;
+        vec2 dice = texture2D(swirl, cell * vec2(0.173, 0.291)).ra;
+        float age = fract(time * 0.16 + dice.y * 7.0), r = length(to);
+        float ring = sin((r - age * 1.5) * 30.0) * exp(-pow((r - age * 1.3) * 5.0, 2.0)) * (1.0 - age) * smoothstep(1.3, 0.9, r) * step(0.5, dice.x);
+        lean += to / max(r, 0.05) * ring * 0.22;
+        // what lies below, bent by the surface: near scraps, and a darker bed under them
+        vec3 down = refract(-v, normalize(vec3(-lean.x, 1.0, -lean.y)), 0.75);
+        vec2 slant = down.xz / -down.y;
+        vec4 near = carried(swirl, (p + slant * 0.22) * 0.19, push * 0.16, 0.045, 0.0);
+        vec4 deep = carried(swirl, (p + slant * 0.9).yx * 0.11 + 0.4, push * 0.1, 0.03, 1.0);
+        vec4 tiny = carried(swirl, (p + slant * 0.1) * 0.61, push * 0.4, 0.05, 0.0);
+        vec3 brown = vec3(0.050, 0.036, 0.012), moss = vec3(0.027, 0.046, 0.010), rust = vec3(0.115, 0.026, 0.010);
+        vec3 bed = mix(brown, moss, smoothstep(0.42, 0.62, deep.g)) * (0.35 + 0.8 * deep.r);
+        bed = mix(bed, rust, smoothstep(0.50, 0.68, deep.r) * 0.55);
+        vec3 scraps = mix(moss * 1.3, rust * 1.15, smoothstep(0.44, 0.60, near.g + (near.a - 0.5) * 0.25));
+        float some = max(near.b, tiny.b * 0.8) * smoothstep(0.36, 0.62, near.r + (tiny.a - 0.5) * 0.3);
+        vec3 murk = vec3(0.034, 0.034, 0.016);
+        vec3 c = mix(mix(bed, murk, 0.35), scraps, some * 0.75);
+        c = mix(c, murk, 0.55 * pow(1.0 - v.y, 2.0)); // more of it to look through at a flat angle
+        // the edge: shaded by the wall, with a crust of scum along it
+        float grain = tiny.a * 0.6 + near.r * 0.4;
+        c *= 0.45 + 0.55 * smoothstep(-0.05, 0.75, edge);
+        float scum = smoothstep(0.26, 0.05, edge + (grain - 0.5) * 0.45);
+        c = mix(c, vec3(0.085, 0.080, 0.036) * (0.3 + 1.1 * tiny.a), scum * 0.8);
+        // mist a hand above it: it moves against the bed as you walk
+        vec2 up = p + v.xz / max(v.y, 0.22) * 0.3;
+        float mist = carried(swirl, up * 0.065 + vec2(time * 0.004, 0.0), push * 0.12, 0.05, 1.0).g * 0.65 + texture2D(swirl, up * 0.15 - time * 0.006).r * 0.35;
+        mist = smoothstep(0.44, 0.70, mist);
+        c = mix(c, vec3(0.098, 0.104, 0.076), mist * 0.55);
+        return Pool(c, lean, (1.0 - scum * 0.8) * (1.0 - mist * 0.45), 1.0);
+      }`,
+    grime: [0.05, 0.045, 0.018],
     poolLight: [0.02, 0.025, 0.008],
   },
   foldaway: {
@@ -181,7 +220,30 @@ export const STYLES: Record<Style, Kit> = {
         float thread = smoothstep(0.5, 0.1, abs(fract(p.x * 22.0) - 0.5));
         return vec3(0.36, 0.95, 0.86) * (0.05 + thread * (0.10 + 1.3 * bead));
       }`,
-    pool: "mix(vec3(0.26, 0.008, 0.014), vec3(1.15, 0.09, 0.025), thin) + vec3(1.0, 0.8, 0.65) * shine * 0.35",
+    // sealing wax, four hundred degrees: thick, glossy, glowing where it wells up between skins
+    pool: /* glsl */ `
+      float thick(vec2 p, vec2 push) { return carried(swirl, p * 0.105, push * 0.35, 0.03, 3.5).r; }
+      Pool pool(vec2 p, vec3 v, float edge, vec2 push) {
+        // slow round folds, no ripples: it is too thick for them
+        float h = thick(p, push);
+        vec2 lean = vec2(h - thick(p + vec2(0.12, 0.0), push), h - thick(p + vec2(0.0, 0.12), push)) * 3.6;
+        // pulled into streaks as it turns over
+        vec4 pulled = carried(swirl, p * vec2(0.13, 0.09) + (h - 0.5) * 0.35, push * 0.3, 0.035, 2.6);
+        vec4 fine = carried(swirl, p * 0.45, push * 0.5, 0.05, 0.5);
+        vec3 deep = vec3(0.21, 0.003, 0.007), warm = vec3(0.66, 0.014, 0.012), hot = vec3(1.45, 0.13, 0.028);
+        float heat = smoothstep(0.62, 0.26, h + (pulled.g - 0.5) * 0.5);
+        heat *= smoothstep(0.0, 0.8, edge + 0.25);
+        vec3 c = mix(deep, warm, smoothstep(0.05, 0.75, heat + pulled.b * 0.16));
+        c = mix(c, hot, pow(smoothstep(0.55, 1.0, heat), 1.5) * 0.85); // fresh, where it wells up
+        c *= 0.86 + 0.28 * fine.r;
+        c *= 0.75 + 0.5 * clamp(0.5 - lean.x * 1.2 - lean.y * 0.8, 0.0, 1.0); // the folds' own shade
+        c *= 0.3 + 0.7 * smoothstep(-0.02, 0.4, edge + (fine.a - 0.5) * 0.12); // set hard at the wall
+        // the lamps above, wide and soft on something this thick
+        vec3 r = reflect(-v, normalize(vec3(-lean.x, 1.0, -lean.y)));
+        c += vec3(1.0, 0.75, 0.6) * (pow(max(r.y, 0.0), 40.0) * 0.22 + pow(max(r.y, 0.0), 6.0) * 0.03);
+        return Pool(c, lean, 1.0, 2.4);
+      }`,
+    grime: [0.07, 0.006, 0.008],
     poolLight: [1.5, 0.2, 0.05],
   },
 };

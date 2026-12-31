@@ -10,7 +10,9 @@ import { BODY_LAYER, PACE, gait, loadBody, type Body } from "./body";
 import { time } from "./models";
 import { REACH, STYLES } from "./style";
 import type { Style } from "./settings";
-import { ball, flames, makeFx, recoil } from "./fx";
+import { makeFire } from "./fire";
+import { ball, makeFx, recoil } from "./fx";
+import { makePool } from "./pool";
 import { softDot } from "./textures";
 import { listen, sfx } from "./sound";
 import { Hints, REPEAT, type Hint } from "./hints";
@@ -81,6 +83,12 @@ const size = new THREE.Vector2(1, 1);
 const portalTargets = [0, 1].map(() =>
   [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })),
 );
+/** The room as the deadly pool mirrors it: half the size is plenty, the ripples break it up. */
+const poolTarget = new THREE.WebGLRenderTarget(1, 1, {
+  type: THREE.HalfFloatType,
+  minFilter: THREE.LinearMipmapLinearFilter, // it is read blurred
+  generateMipmaps: true,
+});
 const camera = new THREE.PerspectiveCamera(75, 1, 0.01, 200);
 camera.matrixAutoUpdate = false;
 const portalCam = camera.clone();
@@ -107,6 +115,7 @@ export function resize(w: number, h: number, samples: number): void {
     }
     rt.setSize(w, h);
   }
+  poolTarget.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
 }
 
 export function createGame(
@@ -440,46 +449,8 @@ export function createGame(
   let playerInGrill = false;
 
   // --- the deadly pool: touch it and you start again ------------------------------------------------
-  if (L.gooY !== undefined) {
-    const wax = new THREE.Mesh(
-      new THREE.PlaneGeometry(200, 200),
-      new THREE.ShaderMaterial({
-        uniforms: { time },
-        vertexShader: /* glsl */ `
-        varying vec3 vW;
-        void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-        fragmentShader: /* glsl */ `
-        uniform float time; varying vec3 vW;
-        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-        float noise(vec2 p) {
-          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-        }
-        float swell(vec2 p) {
-          vec2 warp = vec2(noise(p + time * 0.1), noise(p + 7.0 - time * 0.08));
-          return noise(p * 1.2 + warp * 2.2 + time * 0.04) * 0.8 + noise(p * 2.7 - warp + time * 0.07) * 0.2;
-        }
-        void main() {
-          vec2 p = vW.xz * 0.55;
-          float h = swell(p);
-          // thick and glossy: lit from above, glowing where it is thin
-          vec3 n = normalize(vec3(h - swell(p + vec2(0.12, 0.0)), 0.14, h - swell(p + vec2(0.0, 0.12))));
-          vec3 v = normalize(cameraPosition - vW);
-          float thin = smoothstep(0.62, 0.2, h);
-          thin *= thin;
-          float shine = pow(max(reflect(-v, n).y, 0.0), 24.0);
-          vec3 c = ${kit.pool};
-          c *= 0.75 + 0.5 * n.y;
-          gl_FragColor = vec4(c, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-      }),
-    );
-    wax.rotation.x = -Math.PI / 2;
-    wax.position.y = L.gooY;
-    scene.add(wax);
-  }
+  const pool = L.gooY === undefined ? null : makePool(L, kit.pool, time, size);
+  if (pool) scene.add(pool.mesh);
 
   // --- props: cubes and turrets. Carried with E (also through portals), destroyed by grills and
   // goo; a lost cube drops in again from its dropper, a lost turret is gone. ----------------------
@@ -1170,13 +1141,9 @@ export function createGame(
 
   // --- incinerators: anything that falls in burns; the kept cube burning turns the signal on ----
   const incinerators = of("incinerator").map((t) => {
-    const glowBox = boxMesh(
-      { p: t.box.p, s: [t.box.s[0], 0.05, t.box.s[2]] },
-      new THREE.MeshBasicMaterial({ color: 0xff6a1a }),
-    );
-    glowBox.position.y = t.box.p[1] - t.box.s[1] / 2 + 0.03;
-    scene.add(glowBox, flames(t.box, time));
-    return t;
+    const fire = makeFire(t.box, time);
+    scene.add(fire.group);
+    return { ...t, fire };
   });
 
   function stepIncinerators(): void {
@@ -1830,6 +1797,7 @@ export function createGame(
     glow[2]!.intensity = flying ? 7 : 0;
     glow[2]!.color.setHex(0xffc56b);
     if (flying) glow[2]!.position.copy(flying.pellet!.pos);
+    for (const t of incinerators) t.fire.update();
     drawTurrets();
     for (const d of decor) d.update?.(dt, camera.position);
 
@@ -1865,13 +1833,13 @@ export function createGame(
     eye: THREE.Matrix4,
     rt: THREE.WebGLRenderTarget,
     [x0, y0, x1, y1]: Rect,
-    plane: THREE.Plane,
+    plane?: THREE.Plane,
   ): void {
     portalCam.matrixWorld.copy(eye);
     portalCam.matrixWorldInverse.copy(eye).invert();
     rt.scissorTest = true;
     rt.scissor.set(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
-    renderer.clippingPlanes = [plane];
+    renderer.clippingPlanes = plane ? [plane] : [];
     renderer.setRenderTarget(rt);
     renderer.render(scene, portalCam);
     renderer.clippingPlanes = [];
@@ -1909,6 +1877,8 @@ export function createGame(
       for (let i = cams.length - 1; i >= 0; i--) {
         if (mirrors) reflect(renderer, cams[i]!, false);
         to.mesh.visible = false;
+        if (i === 0) reflectPool(renderer, cams[i]!, clip);
+        else if (pool) pool.uniforms.on.value = 0; // a door in a door: too small to matter
         u.open!.value = i === cams.length - 1 ? 0 : 1; // the deepest one shows its colour
         drawFrom(renderer, cams[i]!, from.rts[i % 2]!, rects[i]!, clip);
         u.map!.value = from.rts[i % 2]!.texture;
@@ -1983,6 +1953,51 @@ export function createGame(
     uniforms.on.value = 1;
   }
 
+  // --- the pool: the room as an eye as far below it as yours is above sees it ----------------------
+  const poolFrame =
+    pool &&
+    makeFrame(
+      pool.mesh.position.clone(),
+      new THREE.Vector3(1, 0, 0),
+      new THREE.Vector3(0, 0, -1),
+      new THREE.Vector3(0, 1, 0),
+    );
+  const surface = new THREE.Plane();
+  const cut = new THREE.Vector4();
+  const corner = new THREE.Vector4();
+
+  /** Fills the pool's reflection for an eye at `eye`; `beyond`: the exit door it looks out of. */
+  function reflectPool(renderer: THREE.WebGLRenderer, eye: THREE.Matrix4, beyond?: THREE.Plane) {
+    if (!pool || !poolFrame) return;
+    const { uniforms, mesh } = pool;
+    uniforms.on.value = 0;
+    const { width, height } = mesh.geometry.parameters;
+    const rect = onScreen(eye, poolFrame, width, height);
+    if (!rect) return;
+    const flip = new THREE.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * mesh.position.y, 0);
+    const below = flip.multiply(eye).multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
+    // What is under the pool must not hide the room. The near plane is laid along the pool for that
+    // (Lengyel's oblique near plane, as in three.js's Reflector), not a clipping plane: another
+    // number of those than the view it is for means other shaders, and looking them up takes time.
+    surface.setFromNormalAndCoplanarPoint(poolFrame.normal, poolFrame.center);
+    const seen = surface.clone().applyMatrix4(below.clone().invert());
+    const { projectionMatrix: view, projectionMatrixInverse: back } = portalCam;
+    const e = view.elements;
+    cut.set(seen.normal.x, seen.normal.y, seen.normal.z, seen.constant);
+    corner.set(Math.sign(cut.x), Math.sign(cut.y), 1, 1).applyMatrix4(back);
+    cut.multiplyScalar(2 / cut.dot(corner));
+    [e[2], e[6], e[10], e[14]] = [cut.x, cut.y, cut.z + 1, cut.w];
+    mesh.visible = false;
+    showDoors(false);
+    const [x0, y0, x1, y1] = rect.map((v) => Math.round(v / 2)) as Rect;
+    const { width: w } = poolTarget;
+    drawFrom(renderer, below, poolTarget, [w - x1, y0, w - x0, y1], beyond);
+    mesh.visible = true;
+    view.copy(camera.projectionMatrix);
+    uniforms.map.value = poolTarget.texture;
+    uniforms.on.value = 1;
+  }
+
   /** Draws the frame into `out` (null: the screen). */
   function render(
     renderer: THREE.WebGLRenderer,
@@ -2001,6 +2016,7 @@ export function createGame(
       mirror.uniforms.on.value = mine!;
       mirror.uniforms.map.value = mirror.rts[0]!.texture;
     }
+    reflectPool(renderer, camera.matrixWorld);
     showDoors(pairs().length > 0);
     for (const p of portals) p.ghost.visible = p.frame !== null;
     renderer.setRenderTarget(out);
@@ -2192,6 +2208,7 @@ export function createGame(
           if (!o.layers.isEnabled(BODY_LAYER) && o.geometry !== portalGeo) o.geometry.dispose();
       });
       mirror?.rts.forEach((rt) => rt.dispose());
+      pool?.shore.dispose();
       world.free();
       events.free();
     },

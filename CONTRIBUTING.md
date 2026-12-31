@@ -46,6 +46,7 @@ lines if `.env.local` has `ELEVENLABS_API_KEY` or `GEMINI_API_KEY`, and `ffmpeg`
 | `src/touch.ts`                                                        | Two thumbs on a phone                                |
 | `src/style.ts`, `src/models.ts`, `src/foldaway.ts`, `src/textures.ts` | The two styles; all props and surfaces are code      |
 | `src/body.ts`, `src/robot.ts`, `src/decor.ts`, `src/fx.ts`            | You (a robot), the furniture, sparks and flashes     |
+| `src/fire.ts`, `src/pool.ts`, `src/noise.ts`                          | The fire, the deadly pools, the noise both use       |
 | `src/narrator.ts`, `src/scripts/`                                     | When Odile speaks, and what she says                 |
 | `src/light.ts`, `scripts/bake.html`                                   | Where the lamps go; the path tracer that bakes light |
 | `src/synth.ts`, `src/sound.ts`                                        | Sounds drawn in code; playing them, and the music    |
